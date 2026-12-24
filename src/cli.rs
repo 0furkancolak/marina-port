@@ -73,8 +73,9 @@ fn parse_watch(args: &[String]) -> Result<Command, Error> {
     let mut interval = DEFAULT_INTERVAL;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--interval" => interval = parse_interval(args.next())?,
+        match arg.split_once('=') {
+            Some(("--interval", value)) => interval = parse_interval(value)?,
+            None if arg == "--interval" => interval = parse_interval(next_value(&mut args)?)?,
             _ => set_port(&mut port, arg)?,
         }
     }
@@ -112,8 +113,12 @@ fn parse_port(arg: &str) -> Result<u16, Error> {
     }
 }
 
-fn parse_interval(arg: Option<&String>) -> Result<Duration, Error> {
-    let arg = arg.ok_or_else(|| Error::Usage("--interval needs a number of seconds".to_owned()))?;
+fn next_value<'a>(args: &mut impl Iterator<Item = &'a String>) -> Result<&'a str, Error> {
+    let missing = || Error::Usage("--interval needs a number of seconds".to_owned());
+    args.next().map(String::as_str).ok_or_else(missing)
+}
+
+fn parse_interval(arg: &str) -> Result<Duration, Error> {
     match arg.parse() {
         Ok(seconds) if INTERVAL_SECONDS.contains(&seconds) => Ok(Duration::from_secs(seconds)),
         _ => Err(Error::Usage(format!("{arg:?} is not an interval between 1 and 3600 seconds"))),

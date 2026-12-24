@@ -15,7 +15,7 @@ use crate::table;
 mod tests;
 
 const HEADER_ROWS: u16 = 1;
-const KEY_HELP: &str = "Up/Down, PgUp/PgDn, Home/End: move   q: quit";
+const KEY_HELP: &str = "q: quit   Up/Down, PgUp/PgDn, Home/End: move";
 
 pub struct View {
     port: Option<u16>,
@@ -57,12 +57,26 @@ impl View {
         match key {
             KeyCode::Down | KeyCode::Char('j') => self.table_state.select_next(),
             KeyCode::Up | KeyCode::Char('k') => self.table_state.select_previous(),
-            KeyCode::PageDown => self.table_state.scroll_down_by(self.page_step()),
-            KeyCode::PageUp => self.table_state.scroll_up_by(self.page_step()),
+            KeyCode::PageDown => self.page_down(),
+            KeyCode::PageUp => self.page_up(),
             KeyCode::Home => self.table_state.select_first(),
             KeyCode::End => self.table_state.select_last(),
             _ => {}
         }
+    }
+
+    /// Moves the view together with the selection, which alone would only pull the view along once it
+    /// left the screen. Drawing keeps both inside the list.
+    fn page_down(&mut self) {
+        let step = self.page_step();
+        *self.table_state.offset_mut() = self.table_state.offset().saturating_add(step.into());
+        self.table_state.scroll_down_by(step);
+    }
+
+    fn page_up(&mut self) {
+        let step = self.page_step();
+        *self.table_state.offset_mut() = self.table_state.offset().saturating_sub(step.into());
+        self.table_state.scroll_up_by(step);
     }
 
     fn page_step(&self) -> u16 {
@@ -96,7 +110,7 @@ impl View {
             frame.render_widget(Paragraph::new(message), area);
             return;
         }
-        // After the list shrinks ratatui would otherwise show its last row alone on the screen.
+        // ratatui itself allows the view to start at the last row and leave the screen nearly empty.
         let last_page_start = self.listeners.len().saturating_sub(self.page_rows);
         *self.table_state.offset_mut() = self.table_state.offset().min(last_page_start);
 

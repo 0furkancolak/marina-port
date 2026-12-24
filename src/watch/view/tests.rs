@@ -157,3 +157,41 @@ fn screen_without_room_for_rows_does_not_crash() {
         view.handle_key(KeyCode::PageDown);
     }
 }
+
+#[test]
+fn page_keys_move_the_view_by_a_full_screen() {
+    let mut view = view_of_twenty();
+    screen(&mut view, SHORT_SCREEN);
+    for (key, expected) in [
+        (KeyCode::PageDown, "rows 5-8 of 20"),
+        (KeyCode::PageDown, "rows 9-12 of 20"),
+        (KeyCode::PageUp, "rows 5-8 of 20"),
+        (KeyCode::Home, "rows 1-4 of 20"),
+        (KeyCode::PageDown, "rows 5-8 of 20"),
+        (KeyCode::End, "rows 17-20 of 20"),
+        (KeyCode::PageDown, "rows 17-20 of 20"),
+        (KeyCode::PageUp, "rows 13-16 of 20"),
+    ] {
+        let screen = screen_after(&mut view, key);
+        assert!(screen.contains(expected), "{key:?} should show {expected}: {screen}");
+    }
+}
+
+#[test]
+fn incomplete_pages_stop_at_the_edges() {
+    let mut view = view_of_twenty();
+    view.update(Ok((3000..3006).map(listener).collect()));
+    screen(&mut view, SHORT_SCREEN);
+    let down = screen_after(&mut view, KeyCode::PageDown);
+    assert!(down.contains("rows 3-6 of 6"), "{down}");
+    let up = screen_after(&mut view, KeyCode::PageUp);
+    assert!(up.contains("rows 1-4 of 6"), "{up}");
+}
+
+#[test]
+fn quit_key_stays_visible_on_a_narrow_screen() {
+    let mut terminal = Terminal::new(TestBackend::new(20, SHORT_SCREEN)).unwrap();
+    terminal.draw(|frame| view_of_twenty().draw(frame)).unwrap();
+    let screen = terminal.backend().to_string();
+    assert!(screen.contains("q: quit"), "{screen}");
+}

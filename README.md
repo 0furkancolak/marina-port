@@ -30,7 +30,7 @@ Port 44723 is free.
 | --- | --- |
 | `marina-port` veya `marina-port list` | Bütün dinlenen portları listeler |
 | `marina-port 3000` veya `marina-port list 3000` | Yalnızca 3000 portunu gösterir |
-| `marina-port watch [3000] [--interval 5]` | Listeyi canlı gösterir. Varsayılan aralık 2 saniyedir. Ok tuşları, Page Up, Page Down, Home ve End ile gezilir, `q` ile çıkılır |
+| `marina-port watch [3000] [--interval 5]` | Listeyi canlı gösterir. Varsayılan aralık 2 saniyedir, `--interval=5` de yazılabilir. Ok tuşları, Page Up, Page Down, Home ve End ile gezilir, `q` ile çıkılır |
 | `marina-port kill 3000` | Onay sorar, sonra SIGTERM gönderir |
 | `marina-port kill 3000 --yes` | Onay sormadan gönderir |
 

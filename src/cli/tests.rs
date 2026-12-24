@@ -27,6 +27,7 @@ fn watch_accepts_options_in_any_order() {
     let expected = Command::Watch { port: Some(80), interval: Duration::from_secs(5) };
     assert_eq!(parse_words("watch 80 --interval 5").unwrap(), expected);
     assert_eq!(parse_words("watch --interval 5 80").unwrap(), expected);
+    assert_eq!(parse_words("watch --interval=5 80").unwrap(), expected);
 }
 
 #[test]
@@ -66,6 +67,11 @@ fn invalid_arguments_are_rejected() {
         "list 80 --yes",
         "watch --interval",
         "watch --interval 0",
+        "watch --interval=",
+        "watch --interval=0",
+        "watch --interval=5=5",
+        "watch --intervals=5",
+        "kill 80 --yes=1",
         "watch --interval 3601",
         "watch --interval 1.5",
     ] {
