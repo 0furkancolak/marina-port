@@ -67,6 +67,13 @@ pub struct Listener {
     pub directory: Option<String>,
 }
 
+impl Listener {
+    /// The same process on the same port and address. What else is known about it may differ.
+    pub fn is_same_socket(&self, other: &Listener) -> bool {
+        (self.port, &self.address, &self.owner) == (other.port, &other.address, &other.owner)
+    }
+}
+
 /// Each process once, even when it listens on several addresses.
 pub fn distinct_owners(listeners: &[Listener]) -> Vec<Owner> {
     let mut owners: Vec<Owner> = Vec::new();

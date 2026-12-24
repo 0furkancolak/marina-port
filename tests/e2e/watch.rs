@@ -11,6 +11,7 @@ use nix::sys::signal::{self, Signal};
 use nix::sys::termios::{LocalFlags, tcgetattr};
 use nix::unistd::Pid;
 
+use crate::screen::Screen;
 use crate::support::{ListenerProcess, marina_port, stderr};
 
 const WINDOW: Winsize = Winsize { ws_row: 24, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
@@ -20,7 +21,8 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 pub struct WatchSession {
     child: Child,
     keyboard: File,
-    screen: Receiver<Vec<u8>>,
+    output: Receiver<Vec<u8>>,
+    screen: Screen,
     terminal: OwnedFd,
 }
 
@@ -34,18 +36,27 @@ impl WatchSession {
             .stderr(Stdio::from(pty.slave.try_clone().unwrap()))
             .spawn()
             .unwrap();
-        let screen = read_in_background(File::from(pty.master.try_clone().unwrap()));
-        WatchSession { child, keyboard: File::from(pty.master), screen, terminal: pty.slave }
+        let output = read_in_background(File::from(pty.master.try_clone().unwrap()));
+        WatchSession {
+            child,
+            keyboard: File::from(pty.master),
+            output,
+            screen: Screen::new(WINDOW.ws_row, WINDOW.ws_col),
+            terminal: pty.slave,
+        }
     }
 
-    pub fn wait_for_text(&self, expected: &str) {
+    pub fn wait_for_text(&mut self, expected: &str) {
+        self.wait_until(&format!("{expected:?} on the screen"), |screen| screen.contains(expected));
+    }
+
+    pub fn wait_until(&mut self, goal: &str, is_reached: impl Fn(&str) -> bool) {
         let deadline = Instant::now() + TIMEOUT;
-        let mut seen = Vec::new();
-        while !String::from_utf8_lossy(&seen).contains(expected) {
+        while !is_reached(&self.screen.text()) {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            match self.screen.recv_timeout(remaining) {
-                Ok(bytes) => seen.extend(bytes),
-                Err(_) => panic!("{expected:?} never appeared in {:?}", String::from_utf8_lossy(&seen)),
+            match self.output.recv_timeout(remaining) {
+                Ok(bytes) => self.screen.write(&bytes),
+                Err(_) => panic!("waited in vain for {goal}:\n{}", self.screen.text()),
             }
         }
     }
@@ -123,4 +134,75 @@ fn needs_a_terminal() {
     let output = marina_port(&["watch"]).stdin(Stdio::null()).output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("needs a terminal"), "{}", stderr(&output));
+}
+
+const DOWN: &str = "\x1b[B";
+const ENTER: &str = "\r";
+
+#[test]
+fn selected_process_is_closed_after_a_yes() {
+    let mut listener = ListenerProcess::start();
+    let port = listener.port.to_string();
+    let mut session = WatchSession::start(&mut marina_port(&["watch", &port]));
+    session.wait_for_text(&listener.pid().to_string());
+
+    session.press(DOWN);
+    session.press("x");
+    session.wait_for_text("Send SIGTERM to");
+    session.wait_for_text(&format!("(PID {})", listener.pid()));
+    assert!(listener.is_running());
+    session.press("y");
+    session.wait_for_text("released port");
+    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    session.wait_for_text("No visible process listens");
+
+    session.press("q");
+    assert!(session.wait_for_exit().success());
+}
+
+#[test]
+fn any_other_key_cancels_the_close() {
+    let mut listener = ListenerProcess::start();
+    let port = listener.port.to_string();
+    let mut session = WatchSession::start(&mut marina_port(&["watch", &port]));
+    session.wait_for_text(&listener.pid().to_string());
+    session.press(DOWN);
+    for key in ["n", ENTER, "q", DOWN] {
+        session.press("x");
+        session.wait_for_text("Send SIGTERM to");
+        session.press(key);
+        session.wait_for_text("no signal was sent");
+    }
+    assert!(listener.is_running());
+}
+
+#[test]
+fn process_that_survives_sigterm_is_reported_on_the_screen() {
+    let mut listener = ListenerProcess::start_ignoring_sigterm();
+    let port = listener.port.to_string();
+    let mut session = WatchSession::start(&mut marina_port(&["watch", &port]));
+    session.wait_for_text(&listener.pid().to_string());
+    session.press(DOWN);
+    session.press("x");
+    session.wait_for_text("Send SIGTERM to");
+    session.press("y");
+    session.wait_for_text("is still held by");
+    assert!(listener.is_running());
+}
+
+#[test]
+fn filter_narrows_the_list_while_typing() {
+    let (wanted, other) = (ListenerProcess::start(), ListenerProcess::start());
+    let (wanted_port, other_port) = (wanted.port.to_string(), other.port.to_string());
+    let mut session = WatchSession::start(&mut marina_port(&["watch"]));
+    session.wait_until("both ports", |screen| screen.contains(&wanted_port) && screen.contains(&other_port));
+
+    session.press("/");
+    session.press(&wanted_port);
+    session.wait_until("only the wanted port", |screen| {
+        screen.contains(&wanted_port) && !screen.contains(&other_port)
+    });
+    session.press(ENTER);
+    session.press("\x1b");
+    session.wait_for_text(&other_port);
 }

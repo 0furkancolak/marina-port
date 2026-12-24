@@ -27,6 +27,13 @@ impl Scanner {
         Scanner { results, stop, thread: Some(thread) }
     }
 
+    /// Scans now instead of at the end of the interval.
+    pub fn scan_soon(&self) {
+        if let Some(thread) = &self.thread {
+            thread.thread().unpark();
+        }
+    }
+
     pub fn latest(&self) -> Option<ScanResult> {
         self.results.try_iter().last()
     }

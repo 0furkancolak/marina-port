@@ -122,11 +122,11 @@ fn page_keys_move_by_one_screen() {
     let mut view = view_of_twenty();
     screen_after(&mut view, KeyCode::Home);
     screen_after(&mut view, KeyCode::PageDown);
-    assert_eq!(view.table_state.selected(), Some(4));
+    assert_eq!(view.rows.table_state.selected(), Some(4));
     screen_after(&mut view, KeyCode::PageDown);
-    assert_eq!(view.table_state.selected(), Some(8));
+    assert_eq!(view.rows.table_state.selected(), Some(8));
     screen_after(&mut view, KeyCode::PageUp);
-    assert_eq!(view.table_state.selected(), Some(4));
+    assert_eq!(view.rows.table_state.selected(), Some(4));
 }
 
 #[test]
@@ -135,11 +135,11 @@ fn page_keys_stop_at_the_edges() {
     for _ in 0..10 {
         screen_after(&mut view, KeyCode::PageDown);
     }
-    assert_eq!(view.table_state.selected(), Some(19));
+    assert_eq!(view.rows.table_state.selected(), Some(19));
     for _ in 0..10 {
         screen_after(&mut view, KeyCode::PageUp);
     }
-    assert_eq!(view.table_state.selected(), Some(0));
+    assert_eq!(view.rows.table_state.selected(), Some(0));
 }
 
 #[test]
@@ -196,4 +196,89 @@ fn quit_key_stays_visible_on_a_narrow_screen() {
     terminal.draw(|frame| view_of_twenty().draw(frame)).unwrap();
     let screen = terminal.backend().to_string();
     assert!(screen.contains("q: quit"), "{screen}");
+}
+
+fn type_text(view: &mut View, text: &str) {
+    for c in text.chars() {
+        assert_eq!(view.handle_key(KeyCode::Char(c)), Action::None);
+    }
+}
+
+fn view_with_selection() -> View {
+    let mut view = view_of_twenty();
+    view.handle_key(KeyCode::Down);
+    view
+}
+
+#[test]
+fn closing_needs_a_selected_row() {
+    let mut view = view_of_twenty();
+    let screen = screen_after(&mut view, KeyCode::Char('x'));
+    assert!(screen.contains("Select a row"), "{screen}");
+    assert_eq!(view.handle_key(KeyCode::Char('y')), Action::None);
+}
+
+#[test]
+fn only_y_confirms_the_close() {
+    let mut view = view_with_selection();
+    let question = screen_after(&mut view, KeyCode::Char('x'));
+    assert!(question.contains("Send SIGTERM to node (PID 42), port 3000?"), "{question}");
+    assert_eq!(view.handle_key(KeyCode::Char('y')), Action::Close(listener(3000)));
+
+    for key in [KeyCode::Enter, KeyCode::Esc, KeyCode::Char('q'), KeyCode::Char('x'), KeyCode::Down] {
+        view.handle_key(KeyCode::Char('x'));
+        assert_eq!(view.handle_key(key), Action::None, "{key:?}");
+        assert_eq!(view.handle_key(KeyCode::Char('y')), Action::None, "{key:?}");
+    }
+}
+
+#[test]
+fn question_keeps_its_target_when_the_list_changes() {
+    let mut view = view_with_selection();
+    view.handle_key(KeyCode::Char('x'));
+    view.update(Ok(vec![listener(4000)]));
+    assert_eq!(view.handle_key(KeyCode::Char('y')), Action::Close(listener(3000)));
+}
+
+#[test]
+fn letters_typed_into_the_filter_are_not_commands() {
+    let mut view = view_with_selection();
+    view.handle_key(KeyCode::Char('/'));
+    type_text(&mut view, "qxy/");
+    let typing = screen(&mut view, SHORT_SCREEN);
+    assert!(typing.contains("Filter: qxy/_") && typing.contains("No row matches"), "{typing}");
+
+    for _ in 0..4 {
+        view.handle_key(KeyCode::Backspace);
+    }
+    type_text(&mut view, "3007");
+    let filtered = screen_after(&mut view, KeyCode::Enter);
+    assert!(filtered.contains("filter \"3007\"") && !filtered.contains("3001"), "{filtered}");
+}
+
+#[test]
+fn escape_clears_the_filter_before_it_quits() {
+    let mut view = view_of_twenty();
+    view.handle_key(KeyCode::Char('/'));
+    type_text(&mut view, "3007");
+    view.handle_key(KeyCode::Enter);
+    assert_eq!(view.handle_key(KeyCode::Esc), Action::None);
+    assert!(screen(&mut view, SHORT_SCREEN).contains("3000"));
+    assert_eq!(view.handle_key(KeyCode::Esc), Action::Quit);
+}
+
+#[test]
+fn filter_length_is_limited() {
+    let mut view = view_of_twenty();
+    view.handle_key(KeyCode::Char('/'));
+    type_text(&mut view, &"a".repeat(MAX_FILTER_CHARS + 5));
+    assert_eq!(view.rows.filter().len(), MAX_FILTER_CHARS);
+}
+
+#[test]
+fn close_result_stays_until_the_next_key() {
+    let mut view = view_of_twenty();
+    view.show_close_result(Err(Error::OwnerChanged(3000)));
+    assert!(screen(&mut view, SHORT_SCREEN).contains("no signal was sent"));
+    assert!(!screen_after(&mut view, KeyCode::Down).contains("no signal was sent"));
 }

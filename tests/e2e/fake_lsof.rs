@@ -129,6 +129,32 @@ fn process_that_took_over_the_port_never_gets_sigkill() {
 }
 
 #[test]
+fn watch_spares_a_process_that_released_the_port_before_the_yes() {
+    let (mut shown, mut successor) = (ListenerProcess::start(), ListenerProcess::start());
+    let script = format!(
+        "if [ -e changed ]; then printf '{}'; else printf '{}'; fi",
+        record(successor.pid(), "node"),
+        record(shown.pid(), "node")
+    );
+    let lsof = FakeLsof::new("watch-changed", &script);
+    let mut session = WatchSession::start(&mut lsof.command(&["watch", "--interval", "1"]));
+    session.wait_for_text(&shown.pid().to_string());
+    session.press("\x1b[B");
+    session.press("x");
+    session.wait_for_text(&format!("Send SIGTERM to node (PID {})", shown.pid()));
+
+    // The list moves on to the successor, but the question stays about the process it named.
+    fs::write(lsof.directory.join("changed"), "").unwrap();
+    session.wait_until("the successor in the list", |screen| {
+        screen.contains(&format!("4000  {}", successor.pid()))
+    });
+    session.press("y");
+    session.wait_for_text("changed in the meantime, no signal was sent");
+    assert!(shown.is_running());
+    assert!(successor.is_running());
+}
+
+#[test]
 fn malformed_output_is_reported() {
     let output = FakeLsof::new("malformed", "echo pabc").run(&["list"]);
     assert_eq!(output.status.code(), Some(1));

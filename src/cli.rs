@@ -33,6 +33,8 @@ Options:
 
 Keys in watch:
   Up, Down, Page Up, Page Down, Home, End  Move through the list
+  x                                        Close the selected process, after a yes
+  /                                        Filter the list, Esc clears the filter
   q, Esc                                   Quit
 
 Exit codes:
