@@ -72,3 +72,88 @@ fn long_list_scrolls_with_the_selection() {
     assert!(screen.contains("3014"), "{screen}");
     assert!(!screen.contains("3000"), "{screen}");
 }
+
+/// Eight lines leave room for four listeners.
+const SHORT_SCREEN: u16 = 8;
+
+fn view_of_twenty() -> View {
+    let mut view = new_view(None);
+    view.update(Ok((3000..3020).map(listener).collect()));
+    view
+}
+
+fn screen_after(view: &mut View, key: KeyCode) -> String {
+    view.handle_key(key);
+    screen(view, SHORT_SCREEN)
+}
+
+#[test]
+fn hidden_rows_are_announced() {
+    let mut view = view_of_twenty();
+    let short = screen(&mut view, SHORT_SCREEN);
+    assert!(short.contains("rows 1-4 of 20, updated 0 s ago"), "{short}");
+
+    let tall = screen(&mut view, 30);
+    assert!(!tall.contains("rows"), "{tall}");
+}
+
+#[test]
+fn hidden_rows_are_announced_next_to_an_error() {
+    let mut view = view_of_twenty();
+    view.update(Err(Error::LsofFailed("broken".to_owned())));
+    let screen = screen(&mut view, SHORT_SCREEN);
+    assert!(screen.contains("rows 1-4 of 20, lsof failed: broken"), "{screen}");
+}
+
+#[test]
+fn home_and_end_jump_to_the_edges() {
+    let mut view = view_of_twenty();
+    let end = screen_after(&mut view, KeyCode::End);
+    assert!(end.contains("3019") && end.contains("rows 17-20 of 20"), "{end}");
+
+    let home = screen_after(&mut view, KeyCode::Home);
+    assert!(home.contains("3000") && home.contains("rows 1-4 of 20"), "{home}");
+}
+
+#[test]
+fn page_keys_move_by_one_screen() {
+    let mut view = view_of_twenty();
+    screen_after(&mut view, KeyCode::Home);
+    screen_after(&mut view, KeyCode::PageDown);
+    assert_eq!(view.table_state.selected(), Some(4));
+    screen_after(&mut view, KeyCode::PageDown);
+    assert_eq!(view.table_state.selected(), Some(8));
+    screen_after(&mut view, KeyCode::PageUp);
+    assert_eq!(view.table_state.selected(), Some(4));
+}
+
+#[test]
+fn page_keys_stop_at_the_edges() {
+    let mut view = view_of_twenty();
+    for _ in 0..10 {
+        screen_after(&mut view, KeyCode::PageDown);
+    }
+    assert_eq!(view.table_state.selected(), Some(19));
+    for _ in 0..10 {
+        screen_after(&mut view, KeyCode::PageUp);
+    }
+    assert_eq!(view.table_state.selected(), Some(0));
+}
+
+#[test]
+fn shrinking_list_keeps_the_range_valid() {
+    let mut view = view_of_twenty();
+    screen_after(&mut view, KeyCode::End);
+    view.update(Ok((3000..3006).map(listener).collect()));
+    let screen = screen(&mut view, SHORT_SCREEN);
+    assert!(screen.contains("rows 3-6 of 6") && screen.contains("3005"), "{screen}");
+}
+
+#[test]
+fn screen_without_room_for_rows_does_not_crash() {
+    let mut view = view_of_twenty();
+    for height in 1..=4 {
+        screen(&mut view, height);
+        view.handle_key(KeyCode::PageDown);
+    }
+}

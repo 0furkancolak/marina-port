@@ -14,7 +14,8 @@ use crate::table;
 #[cfg(test)]
 mod tests;
 
-const KEY_HELP: &str = "Up/Down: move   q: quit";
+const HEADER_ROWS: u16 = 1;
+const KEY_HELP: &str = "Up/Down, PgUp/PgDn, Home/End: move   q: quit";
 
 pub struct View {
     port: Option<u16>,
@@ -23,6 +24,8 @@ pub struct View {
     last_success: Option<Instant>,
     problem: Option<String>,
     table_state: TableState,
+    /// How many listeners fitted on the screen the last time it was drawn.
+    page_rows: usize,
 }
 
 impl View {
@@ -34,6 +37,7 @@ impl View {
             last_success: None,
             problem: None,
             table_state: TableState::default(),
+            page_rows: 0,
         }
     }
 
@@ -53,8 +57,16 @@ impl View {
         match key {
             KeyCode::Down | KeyCode::Char('j') => self.table_state.select_next(),
             KeyCode::Up | KeyCode::Char('k') => self.table_state.select_previous(),
+            KeyCode::PageDown => self.table_state.scroll_down_by(self.page_step()),
+            KeyCode::PageUp => self.table_state.scroll_up_by(self.page_step()),
+            KeyCode::Home => self.table_state.select_first(),
+            KeyCode::End => self.table_state.select_last(),
             _ => {}
         }
+    }
+
+    fn page_step(&self) -> u16 {
+        u16::try_from(self.page_rows).unwrap_or(u16::MAX).max(1)
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
@@ -77,12 +89,17 @@ impl View {
     }
 
     fn draw_listeners(&mut self, frame: &mut Frame, area: Rect) {
+        self.page_rows = usize::from(area.height.saturating_sub(HEADER_ROWS));
         if self.listeners.is_empty() {
             let message =
                 if self.last_success.is_some() { table::empty_message(self.port) } else { String::new() };
             frame.render_widget(Paragraph::new(message), area);
             return;
         }
+        // After the list shrinks ratatui would otherwise show its last row alone on the screen.
+        let last_page_start = self.listeners.len().saturating_sub(self.page_rows);
+        *self.table_state.offset_mut() = self.table_state.offset().min(last_page_start);
+
         let rows: Vec<_> = self.listeners.iter().map(table::cells).collect();
         let widths = table::column_widths(&rows).map(|width| Constraint::Length(width as u16));
         let table = Table::new(rows.into_iter().map(Row::new), widths)
@@ -93,6 +110,25 @@ impl View {
     }
 
     fn status(&self) -> Line<'static> {
+        let freshness = self.freshness();
+        match self.visible_range() {
+            Some(range) => Line::from(format!("{range}, {freshness}")).style(freshness.style),
+            None => freshness,
+        }
+    }
+
+    /// Which rows are on screen, or `None` when all of them are.
+    fn visible_range(&self) -> Option<String> {
+        let total = self.listeners.len();
+        if total <= self.page_rows {
+            return None;
+        }
+        let hidden_above = self.table_state.offset();
+        let last = (hidden_above + self.page_rows).min(total);
+        Some(format!("rows {}-{last} of {total}", hidden_above + 1))
+    }
+
+    fn freshness(&self) -> Line<'static> {
         let age = self.last_success.map(|at| format!("updated {} s ago", at.elapsed().as_secs()));
         match (&self.problem, age) {
             (None, None) => Line::from("scanning..."),

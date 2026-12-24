@@ -20,6 +20,10 @@ Options:
   -y, --yes       Do not ask before sending the signal
   -h, --help      Show this help
   -V, --version   Show the version
+
+Keys in watch:
+  Up, Down, Page Up, Page Down, Home, End  Move through the list
+  q, Esc                                   Quit
 ";
 
 const DEFAULT_INTERVAL: Duration = Duration::from_secs(2);
