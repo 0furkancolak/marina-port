@@ -47,6 +47,7 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, Error> {
         "watch" => parse_watch(rest),
         "kill" => parse_kill(rest),
         "--version" | "-V" => Ok(Command::Version),
+        port if port.starts_with(|c: char| c.is_ascii_digit()) => parse_list(&args),
         unknown => Err(Error::Usage(format!("unknown command {unknown:?}"))),
     }
 }

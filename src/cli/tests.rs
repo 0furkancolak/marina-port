@@ -17,7 +17,8 @@ fn no_arguments_list_everything() {
 }
 
 #[test]
-fn list_accepts_a_port() {
+fn list_accepts_a_port_with_or_without_its_name() {
+    assert_eq!(parse_words("3000").unwrap(), Command::List { port: Some(3000) });
     assert_eq!(parse_words("list 3000").unwrap(), Command::List { port: Some(3000) });
 }
 
@@ -51,7 +52,10 @@ fn help_wins_over_other_arguments() {
 #[test]
 fn invalid_arguments_are_rejected() {
     for words in [
-        "3000",
+        "nope",
+        "70000",
+        "3000 3001",
+        "3000 kill",
         "kill",
         "kill --yes",
         "kill 0",
