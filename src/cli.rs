@@ -3,8 +3,8 @@ use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use crate::error::Error;
-use crate::kill::Confirmation;
-use crate::listener::{Protocol, Query};
+use crate::kill::{Confirmation, Escalation};
+use crate::listener::{Endpoint, Protocol, Query};
 use crate::table::Columns;
 
 #[cfg(test)]
@@ -18,7 +18,7 @@ Usage:
       List listening ports, or only the process that holds PORT
   marina-port watch [PORT] [--udp] [--wide] [--interval SEC]
       Refresh the list on screen (default: every 2 seconds)
-  marina-port kill PORT [--udp] [--yes]
+  marina-port kill PORT [--udp] [--force] [--yes]
       Send SIGTERM to the process that holds PORT
 
 Options:
@@ -26,7 +26,8 @@ Options:
   --wide          Add the user and the working directory of the process
   --json          Print one JSON array
   --interval SEC  Seconds between refreshes, from 1 to 3600
-  -y, --yes       Do not ask before sending the signal
+  --force         If SIGTERM is not enough, ask again and send SIGKILL
+  -y, --yes       Do not ask before sending a signal, SIGKILL with --force included
   -h, --help      Show this help
   -V, --version   Show the version
 
@@ -46,7 +47,7 @@ const INTERVAL_SECONDS: RangeInclusive<u64> = 1..=3600;
 
 const LIST_OPTIONS: &[&str] = &["--udp", "--wide", "--json"];
 const WATCH_OPTIONS: &[&str] = &["--udp", "--wide", "--interval"];
-const KILL_OPTIONS: &[&str] = &["--udp", "--yes", "-y"];
+const KILL_OPTIONS: &[&str] = &["--udp", "--force", "--yes", "-y"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -58,7 +59,7 @@ pub enum Format {
 pub enum Command {
     List { query: Query, columns: Columns, format: Format },
     Watch { query: Query, columns: Columns, interval: Duration },
-    Kill { protocol: Protocol, port: u16, confirmation: Confirmation },
+    Kill { endpoint: Endpoint, confirmation: Confirmation, escalation: Escalation },
     Help,
     Version,
 }
@@ -71,6 +72,7 @@ struct Options {
     format: Format,
     interval: Duration,
     confirmation: Confirmation,
+    escalation: Escalation,
 }
 
 pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, Error> {
@@ -112,7 +114,11 @@ fn parse_watch(args: &[String]) -> Result<Command, Error> {
 fn parse_kill(args: &[String]) -> Result<Command, Error> {
     let options = parse_options(args, KILL_OPTIONS)?;
     let port = options.port.ok_or_else(|| Error::Usage("kill needs a port".to_owned()))?;
-    Ok(Command::Kill { protocol: options.protocol, port, confirmation: options.confirmation })
+    Ok(Command::Kill {
+        endpoint: Endpoint { protocol: options.protocol, port },
+        confirmation: options.confirmation,
+        escalation: options.escalation,
+    })
 }
 
 impl Options {
@@ -124,11 +130,24 @@ impl Options {
             format: Format::Table,
             interval: DEFAULT_INTERVAL,
             confirmation: Confirmation::Ask,
+            escalation: Escalation::Never,
         }
     }
 
     fn query(&self) -> Query {
         Query { protocol: self.protocol, port: self.port }
+    }
+
+    fn set_flag(&mut self, name: &str) -> Result<(), Error> {
+        match name {
+            "--udp" => self.protocol = Protocol::Udp,
+            "--wide" => self.columns = Columns::Wide,
+            "--json" => self.format = Format::Json,
+            "--yes" | "-y" => self.confirmation = Confirmation::AlreadyGiven,
+            "--force" => self.escalation = Escalation::Sigkill,
+            _ => return Err(unknown_option(name)),
+        }
+        Ok(())
     }
 
     fn set_port(&mut self, arg: &str) -> Result<(), Error> {
@@ -144,30 +163,24 @@ fn parse_options(args: &[String], accepted: &[&str]) -> Result<Options, Error> {
     let mut options = Options::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
+        let (name, value) = split_option(arg);
         if !arg.starts_with('-') {
             options.set_port(arg)?;
-            continue;
-        }
-        let (name, value) = split_option(arg);
-        if !accepted.contains(&name) {
-            return Err(Error::Usage(format!("unknown option {arg:?}")));
-        }
-        if name == "--interval" {
+        } else if !accepted.contains(&name) {
+            return Err(unknown_option(arg));
+        } else if name == "--interval" {
             options.interval = parse_interval(value.or_else(|| args.next().map(String::as_str)))?;
-            continue;
-        }
-        if value.is_some() {
+        } else if value.is_some() {
             return Err(Error::Usage(format!("{name} does not take a value")));
-        }
-        match name {
-            "--udp" => options.protocol = Protocol::Udp,
-            "--wide" => options.columns = Columns::Wide,
-            "--json" => options.format = Format::Json,
-            "--yes" | "-y" => options.confirmation = Confirmation::AlreadyGiven,
-            _ => return Err(Error::Usage(format!("unknown option {arg:?}"))),
+        } else {
+            options.set_flag(name)?;
         }
     }
     Ok(options)
+}
+
+fn unknown_option(arg: &str) -> Error {
+    Error::Usage(format!("unknown option {arg:?}"))
 }
 
 /// Splits `--name=value`.

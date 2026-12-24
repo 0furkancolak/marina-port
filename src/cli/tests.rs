@@ -19,7 +19,11 @@ fn watch(port: Option<u16>, interval: Duration) -> Command {
 }
 
 fn kill(confirmation: Confirmation) -> Command {
-    Command::Kill { protocol: Protocol::Tcp, port: 80, confirmation }
+    Command::Kill {
+        endpoint: Endpoint { protocol: Protocol::Tcp, port: 80 },
+        confirmation,
+        escalation: Escalation::Never,
+    }
 }
 
 fn assert_usage_error(words: &str) {
@@ -87,6 +91,8 @@ fn invalid_arguments_are_rejected() {
         "kill 80 --wide",
         "list --interval 5",
         "--udp=yes",
+        "list 80 --force",
+        "watch --force",
         "--unknown",
         "watch --interval 0",
         "watch --interval=",
@@ -120,6 +126,10 @@ fn watch_and_kill_accept_udp() {
     let query = Query { protocol: Protocol::Udp, port: None };
     let watch = Command::Watch { query, columns: Columns::Wide, interval: DEFAULT_INTERVAL };
     assert_eq!(parse_words("watch --udp --wide").unwrap(), watch);
-    let kill = Command::Kill { protocol: Protocol::Udp, port: 53, confirmation: Confirmation::Ask };
-    assert_eq!(parse_words("kill 53 --udp").unwrap(), kill);
+    let kill = Command::Kill {
+        endpoint: Endpoint { protocol: Protocol::Udp, port: 53 },
+        confirmation: Confirmation::Ask,
+        escalation: Escalation::Sigkill,
+    };
+    assert_eq!(parse_words("kill 53 --udp --force").unwrap(), kill);
 }

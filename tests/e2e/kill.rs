@@ -3,7 +3,9 @@ use std::process::Stdio;
 
 use nix::sys::signal::Signal;
 
-use crate::support::{ListenerProcess, closed_pipe, marina_port, run_with_input, stderr, stdout};
+use crate::support::{
+    ListenerProcess, closed_pipe, marina_port, output_of_killing_an_ancestor, run_with_input, stderr, stdout,
+};
 
 #[test]
 fn confirmed_kill_sends_sigterm_and_frees_the_port() {
@@ -67,4 +69,59 @@ fn unused_port_is_reported() {
     let output = marina_port(&["kill", &port.to_string(), "--yes"]).output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("no visible process"), "{}", stderr(&output));
+}
+
+#[test]
+fn udp_port_can_be_freed() {
+    let mut listener = ListenerProcess::start_with_udp();
+    let output = marina_port(&["kill", &listener.port.to_string(), "--udp", "--yes"]).output().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+}
+
+#[test]
+fn force_asks_again_before_sigkill() {
+    let mut listener = ListenerProcess::start_ignoring_sigterm();
+    let output = run_with_input(&mut marina_port(&["kill", &listener.port.to_string(), "--force"]), "y\ny\n");
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGKILL as i32));
+    let text = stdout(&output);
+    assert!(text.contains("Send SIGTERM to") && text.contains("Send SIGKILL to"), "{text}");
+}
+
+#[test]
+fn force_without_the_second_yes_spares_the_process() {
+    for input in ["y\nn\n", "y\n"] {
+        let mut listener = ListenerProcess::start_ignoring_sigterm();
+        let output =
+            run_with_input(&mut marina_port(&["kill", &listener.port.to_string(), "--force"]), input);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stderr(&output).contains("is still held by"), "{}", stderr(&output));
+        assert!(listener.is_running());
+    }
+}
+
+#[test]
+fn force_and_yes_together_ask_nothing() {
+    let mut listener = ListenerProcess::start_ignoring_sigterm();
+    let output = marina_port(&["kill", &listener.port.to_string(), "--force", "--yes"]).output().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(!stdout(&output).contains("[y/N]"), "{}", stdout(&output));
+    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGKILL as i32));
+}
+
+#[test]
+fn force_does_not_use_sigkill_when_sigterm_is_enough() {
+    let mut listener = ListenerProcess::start();
+    let output = marina_port(&["kill", &listener.port.to_string(), "--force", "--yes"]).output().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+}
+
+#[test]
+fn process_that_started_the_program_is_refused() {
+    let output = output_of_killing_an_ancestor();
+    assert!(output.status.success(), "the ancestor was killed: {output:?}");
+    let text = stdout(&output);
+    assert!(text.contains("refusing to signal") && text.contains("exit code 1"), "{text}");
 }

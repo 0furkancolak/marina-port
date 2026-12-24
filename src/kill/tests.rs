@@ -1,3 +1,5 @@
+use nix::unistd::Pid;
+
 use super::*;
 
 fn owner(pid: i32) -> Owner {
@@ -5,7 +7,7 @@ fn owner(pid: i32) -> Owner {
 }
 
 fn answer(input: &[u8]) -> bool {
-    confirm(&[owner(42)], &mut &*input, &mut Vec::new()).unwrap()
+    ask(Signal::SIGTERM, &[owner(42)], &mut &*input, &mut Vec::new()).unwrap()
 }
 
 #[test]
@@ -22,22 +24,12 @@ fn only_a_clear_yes_confirms() {
 #[test]
 fn endless_answer_is_not_read_to_the_end() {
     let mut endless = io::BufReader::new(io::repeat(b'y'));
-    assert!(!confirm(&[owner(42)], &mut endless, &mut Vec::new()).unwrap());
+    assert!(!ask(Signal::SIGTERM, &[owner(42)], &mut endless, &mut Vec::new()).unwrap());
 }
 
 #[test]
 fn question_names_every_target() {
     let mut out = Vec::new();
-    confirm(&[owner(42), owner(43)], &mut &b""[..], &mut out).unwrap();
+    ask(Signal::SIGTERM, &[owner(42), owner(43)], &mut &b""[..], &mut out).unwrap();
     assert_eq!(out, b"Send SIGTERM to node (PID 42), node (PID 43)? [y/N] ");
-}
-
-#[test]
-fn first_process_is_never_a_target() {
-    assert!(matches!(
-        check_targets(Protocol::Tcp, 22, &[owner(42), owner(1)]),
-        Err(Error::ProtectedOwner(_))
-    ));
-    assert!(matches!(check_targets(Protocol::Tcp, 22, &[]), Err(Error::NoListener { port: 22, .. })));
-    assert!(check_targets(Protocol::Tcp, 22, &[owner(42)]).is_ok());
 }

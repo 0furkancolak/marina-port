@@ -24,9 +24,22 @@ pub struct Query {
     pub port: Option<u16>,
 }
 
-impl Query {
-    pub fn single_port(protocol: Protocol, port: u16) -> Self {
-        Query { protocol, port: Some(port) }
+/// One port, the target of `kill`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Endpoint {
+    pub protocol: Protocol,
+    pub port: u16,
+}
+
+impl Endpoint {
+    pub fn query(self) -> Query {
+        Query { protocol: self.protocol, port: Some(self.port) }
+    }
+}
+
+impl fmt::Display for Endpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} port {}", self.protocol, self.port)
     }
 }
 

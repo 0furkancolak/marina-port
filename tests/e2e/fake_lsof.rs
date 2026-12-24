@@ -108,6 +108,27 @@ fn closed_output_after_the_first_signal_does_not_spare_the_rest() {
 }
 
 #[test]
+fn process_that_took_over_the_port_never_gets_sigkill() {
+    let (mut asked, mut successor) = (ListenerProcess::start(), ListenerProcess::start());
+    // Calls: list the owner, re-check it, then the successor holds the port.
+    let script = format!(
+        "echo >> calls
+        case $(wc -l < calls) in
+            1|2) printf '{}';;
+            *) printf '{}';;
+        esac",
+        record(asked.pid(), "node"),
+        record(successor.pid(), "node")
+    );
+    let output = FakeLsof::new("successor", &script).run(&["kill", "4000", "--force", "--yes"]);
+    assert_eq!(output.status.code(), Some(1));
+    let expected = format!("port 4000 is still held by node (PID {})", successor.pid());
+    assert!(stderr(&output).contains(&expected), "{}", stderr(&output));
+    assert_eq!(asked.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert!(successor.is_running());
+}
+
+#[test]
 fn malformed_output_is_reported() {
     let output = FakeLsof::new("malformed", "echo pabc").run(&["list"]);
     assert_eq!(output.status.code(), Some(1));

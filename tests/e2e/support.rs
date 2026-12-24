@@ -1,6 +1,6 @@
 use std::env;
 use std::io::{self, BufRead, BufReader, PipeWriter, Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, UdpSocket};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -8,6 +8,8 @@ use std::sync::atomic::AtomicBool;
 const BEHAVIOUR: &str = "MARINA_PORT_TEST_LISTENER";
 const IGNORES_SIGTERM: &str = "ignores-sigterm";
 const DIES_ON_SIGTERM: &str = "dies-on-sigterm";
+const USES_UDP: &str = "uses-udp";
+const KILLS_ITS_OWN_PORT: &str = "kills-its-own-port";
 const PORT_PREFIX: &str = "listening on ";
 
 /// A process of our own that listens on a free port. These are the only processes the tests signal.
@@ -25,14 +27,13 @@ impl ListenerProcess {
         Self::start_with(IGNORES_SIGTERM)
     }
 
+    pub fn start_with_udp() -> Self {
+        Self::start_with(USES_UDP)
+    }
+
     fn start_with(behaviour: &str) -> Self {
-        let mut child = Command::new(env::current_exe().unwrap())
-            .args(["--exact", "support::listener_process", "--ignored", "--nocapture"])
-            .env(BEHAVIOUR, behaviour)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+        let mut child =
+            helper_command(behaviour).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let port = read_port(&mut child);
         ListenerProcess { child, port }
     }
@@ -58,6 +59,14 @@ impl Drop for ListenerProcess {
     }
 }
 
+fn helper_command(behaviour: &str) -> Command {
+    let mut command = Command::new(env::current_exe().unwrap());
+    command
+        .args(["--exact", "support::listener_process", "--ignored", "--nocapture"])
+        .env(BEHAVIOUR, behaviour);
+    command
+}
+
 fn read_port(child: &mut Child) -> u16 {
     let lines = BufReader::new(child.stdout.as_mut().unwrap()).lines();
     // The test harness may print its own text on the same line first.
@@ -74,8 +83,33 @@ fn listener_process() {
     if behaviour == IGNORES_SIGTERM {
         signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::new(AtomicBool::new(false))).unwrap();
     }
+    if behaviour == USES_UDP {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        return report_port_and_wait(socket.local_addr().unwrap().port());
+    }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    println!("{PORT_PREFIX}{}", listener.local_addr().unwrap().port());
+    let port = listener.local_addr().unwrap().port();
+    if behaviour == KILLS_ITS_OWN_PORT {
+        return kill_own_port_through_a_shell(port);
+    }
+    report_port_and_wait(port);
+}
+
+/// Makes this process the grandparent of `marina-port`.
+fn kill_own_port_through_a_shell(port: u16) {
+    let script = "\"$0\" kill \"$1\" --force --yes; echo \"exit code $?\"";
+    let program = env!("CARGO_BIN_EXE_marina-port");
+    let output = Command::new("sh").args(["-c", script, program, &port.to_string()]).output().unwrap();
+    println!("{}{}", stdout(&output), stderr(&output));
+}
+
+/// Runs a helper that asks `marina-port` to kill it, and returns what it printed if it survived.
+pub fn output_of_killing_an_ancestor() -> Output {
+    helper_command(KILLS_ITS_OWN_PORT).stdin(Stdio::null()).output().unwrap()
+}
+
+fn report_port_and_wait(port: u16) {
+    println!("{PORT_PREFIX}{port}");
     // The pipe closes when the test process ends for any reason, so the helper never outlives it.
     io::stdin().read_to_end(&mut Vec::new()).unwrap();
 }

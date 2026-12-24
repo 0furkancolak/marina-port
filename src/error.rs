@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use nix::errno::Errno;
 
-use crate::listener::{Owner, Protocol};
+use crate::listener::{Endpoint, Owner};
 
 const EXIT_FAILURE: u8 = 1;
 const EXIT_USAGE: u8 = 2;
@@ -19,8 +19,9 @@ pub enum Error {
     Interrupted,
     LsofFailed(String),
     UnexpectedLsofOutput(String),
-    NoListener { protocol: Protocol, port: u16 },
-    ProtectedOwner(Owner),
+    NoListener(Endpoint),
+    UnknownAncestors,
+    ProtectedOwner { owner: Owner, reason: Protection },
     NotConfirmed,
     CannotAsk(io::Error),
     OwnerChanged(u16),
@@ -28,6 +29,24 @@ pub enum Error {
     SignalFailed { owner: Owner, errno: Errno },
     PortStillHeld { port: u16, owners: Vec<Owner> },
     NotATerminal,
+}
+
+/// Why a process is never signalled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protection {
+    FirstProcess,
+    ThisProgram,
+    Ancestor,
+}
+
+impl fmt::Display for Protection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Protection::FirstProcess => "the system's first process",
+            Protection::ThisProgram => "which is this program",
+            Protection::Ancestor => "because this program runs under it",
+        })
+    }
 }
 
 impl Error {
@@ -58,13 +77,13 @@ impl fmt::Display for Error {
             Error::Interrupted => write!(f, "interrupted"),
             Error::LsofFailed(message) => write!(f, "lsof failed: {message}"),
             Error::UnexpectedLsofOutput(detail) => write!(f, "unexpected lsof output: {detail}"),
-            Error::NoListener { protocol, port } => write!(
-                f,
-                "no visible process listens on {protocol} port {port} (processes of other users may need sudo)"
-            ),
-            Error::ProtectedOwner(owner) => {
-                write!(f, "refusing to signal {owner}, the system's first process")
+            Error::NoListener(endpoint) => {
+                write!(f, "no visible process listens on {endpoint} (processes of other users may need sudo)")
             }
+            Error::UnknownAncestors => {
+                write!(f, "cannot tell which processes this program runs under, no signal was sent")
+            }
+            Error::ProtectedOwner { owner, reason } => write!(f, "refusing to signal {owner}, {reason}"),
             Error::NotConfirmed => write!(f, "not confirmed, no signal was sent"),
             Error::CannotAsk(error) => {
                 write!(f, "cannot show the target or read the answer: {error}, no signal was sent")

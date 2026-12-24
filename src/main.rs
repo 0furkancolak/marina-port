@@ -6,6 +6,7 @@ mod listener;
 mod lsof;
 mod platform;
 mod process;
+mod process_tree;
 mod table;
 mod watch;
 
@@ -44,8 +45,8 @@ fn run(command: Command) -> Result<ExitCode, Error> {
             drop(stdout);
             watch::run(query, columns, interval)?;
         }
-        Command::Kill { protocol, port, confirmation } => {
-            kill::run(protocol, port, confirmation, &mut io::stdin().lock(), &mut stdout)?;
+        Command::Kill { endpoint, confirmation, escalation } => {
+            kill::run(endpoint, confirmation, escalation, &mut io::stdin().lock(), &mut stdout)?;
         }
     }
     Ok(ExitCode::SUCCESS)
