@@ -22,6 +22,7 @@ pub enum Error {
     NoListener(u16),
     ProtectedOwner(Owner),
     NotConfirmed,
+    CannotAsk(io::Error),
     OwnerChanged(u16),
     PermissionDenied(Owner),
     SignalFailed { owner: Owner, errno: Errno },
@@ -35,11 +36,6 @@ impl Error {
             Error::Usage(_) => EXIT_USAGE,
             _ => EXIT_FAILURE,
         }
-    }
-
-    /// True when the reader of our output went away, as in `marina-port | head -1`.
-    pub fn is_broken_pipe(&self) -> bool {
-        matches!(self, Error::Io(error) if error.kind() == io::ErrorKind::BrokenPipe)
     }
 }
 
@@ -70,6 +66,9 @@ impl fmt::Display for Error {
                 write!(f, "refusing to signal {owner}, the system's first process")
             }
             Error::NotConfirmed => write!(f, "not confirmed, no signal was sent"),
+            Error::CannotAsk(error) => {
+                write!(f, "cannot show the target or read the answer: {error}, no signal was sent")
+            }
             Error::OwnerChanged(port) => {
                 write!(f, "the owner of port {port} changed in the meantime, no signal was sent")
             }

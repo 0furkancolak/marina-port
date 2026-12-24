@@ -29,12 +29,12 @@ Port 44723 is free.
 | Komut | Ne yapar |
 | --- | --- |
 | `marina-port` veya `marina-port list` | Bütün dinlenen portları listeler |
-| `marina-port list 3000` | Yalnızca 3000 portunu gösterir |
+| `marina-port 3000` veya `marina-port list 3000` | Yalnızca 3000 portunu gösterir |
 | `marina-port watch [3000] [--interval 5]` | Listeyi canlı gösterir. Varsayılan aralık 2 saniyedir. Ok tuşlarıyla gezilir, `q` ile çıkılır |
 | `marina-port kill 3000` | Onay sorar, sonra SIGTERM gönderir |
 | `marina-port kill 3000 --yes` | Onay sormadan gönderir |
 
-Çıkış kodu başarıda 0, hatada veya onay verilmediğinde 1, yanlış argümanda 2'dir. Boş liste hata sayılmaz.
+Çıkış kodu başarıda 0, hatada veya onay verilmediğinde 1, yanlış argümanda 2'dir. Boş liste hata sayılmaz. `kill` çıktısını okuyan taraf sinyalden önce kapanırsa sinyal gönderilmez ve kod 1 olur. Sinyalden sonra kapanırsa iş tamamlanır ve kod sonucu gösterir.
 
 ## Nasıl çalışır
 

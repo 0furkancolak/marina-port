@@ -1,6 +1,6 @@
 use std::process::Stdio;
 
-use crate::support::{ListenerProcess, marina_port, stderr, stdout};
+use crate::support::{ListenerProcess, closed_pipe, marina_port, stderr, stdout};
 
 #[test]
 fn lists_a_real_listener_with_its_pid() {
@@ -36,9 +36,9 @@ fn invalid_port_is_a_usage_error() {
 
 #[test]
 fn closed_output_is_not_a_crash() {
-    let (reader, writer) = std::io::pipe().unwrap();
-    drop(reader);
-    let output = marina_port(&["--help"]).stdout(writer).stderr(Stdio::piped()).output().unwrap();
-    assert!(output.status.success());
-    assert_eq!(stderr(&output), "");
+    for args in [&["--help"][..], &["--version"], &["list"]] {
+        let output = marina_port(args).stdout(closed_pipe()).stderr(Stdio::piped()).output().unwrap();
+        assert!(output.status.success(), "{args:?}");
+        assert_eq!(stderr(&output), "", "{args:?}");
+    }
 }

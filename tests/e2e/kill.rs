@@ -1,8 +1,9 @@
 use std::net::TcpListener;
+use std::process::Stdio;
 
 use nix::sys::signal::Signal;
 
-use crate::support::{ListenerProcess, marina_port, run_with_input, stderr, stdout};
+use crate::support::{ListenerProcess, closed_pipe, marina_port, run_with_input, stderr, stdout};
 
 #[test]
 fn confirmed_kill_sends_sigterm_and_frees_the_port() {
@@ -36,6 +37,19 @@ fn nothing_happens_without_a_yes() {
         assert!(stderr(&output).contains("no signal was sent"), "{}", stderr(&output));
         assert!(listener.is_running());
     }
+}
+
+#[test]
+fn closed_output_before_the_signal_is_a_failure() {
+    let mut listener = ListenerProcess::start();
+    let output = marina_port(&["kill", &listener.port.to_string(), "--yes"])
+        .stdout(closed_pipe())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("no signal was sent"), "{}", stderr(&output));
+    assert!(listener.is_running());
 }
 
 #[test]

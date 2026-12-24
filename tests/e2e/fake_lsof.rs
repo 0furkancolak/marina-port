@@ -1,14 +1,15 @@
 //! Situations a real `lsof` cannot be made to produce on demand. Linux only, because the macOS build
 //! does not look for `lsof` in `PATH`.
 
+use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{self, Command, Output};
+use std::process::{self, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 use nix::errno::Errno;
-use nix::sys::signal;
+use nix::sys::signal::{self, Signal};
 use nix::unistd::Pid;
 
 use crate::support::{ListenerProcess, marina_port, stderr};
@@ -79,6 +80,31 @@ fn reused_pid_is_not_signalled() {
     let mut listener = ListenerProcess::start();
     let lsof = changing_lsof("reused", &record(listener.pid(), "node"), &record(listener.pid(), "postgres"));
     assert_kill_spares(&mut listener, &lsof);
+}
+
+#[test]
+fn closed_output_after_the_first_signal_does_not_spare_the_rest() {
+    let (mut first, mut second) = (ListenerProcess::start(), ListenerProcess::start());
+    let both = record(first.pid(), "node") + &record(second.pid(), "node");
+    // Calls: list the owners, re-check the first, re-check the second, see the port free. The third
+    // waits until the test has closed the output.
+    let script = format!(
+        "echo >> calls
+        case $(wc -l < calls) in
+            1|2) printf '{both}';;
+            3) while [ ! -e closed ]; do sleep 0.05; done; printf '{both}';;
+        esac"
+    );
+    let lsof = FakeLsof::new("closed-output", &script);
+    let mut child = lsof.command(&["kill", "4000", "--yes"]).stdout(Stdio::piped()).spawn().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines().map(Result::unwrap);
+    assert!(lines.any(|line| line.starts_with("Sent SIGTERM")));
+    drop(lines);
+    fs::write(lsof.directory.join("closed"), "").unwrap();
+
+    assert!(child.wait().unwrap().success());
+    assert_eq!(first.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert_eq!(second.wait_for_signal(), Some(Signal::SIGTERM as i32));
 }
 
 #[test]

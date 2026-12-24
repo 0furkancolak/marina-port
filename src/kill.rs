@@ -1,3 +1,4 @@
+use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -41,15 +42,15 @@ pub fn run(
     let listeners = lsof::scan(Some(port))?;
     let owners = distinct_owners(&listeners);
     check_targets(port, &owners)?;
-    table::print(out, &listeners, Some(port))?;
-    if confirmation == Confirmation::Ask && !confirm(&owners, input, out)? {
+    table::print(out, &listeners, Some(port)).map_err(Error::CannotAsk)?;
+    if confirmation == Confirmation::Ask && !confirm(&owners, input, out).map_err(Error::CannotAsk)? {
         return Err(Error::NotConfirmed);
     }
     if !terminate_all(port, &owners, out)? {
         return Err(Error::OwnerChanged(port));
     }
     wait_for_release(port)?;
-    writeln!(out, "Port {port} is free.")?;
+    report(out, format_args!("Port {port} is free."));
     Ok(())
 }
 
@@ -80,12 +81,20 @@ fn terminate_all(port: u16, owners: &[Owner], out: &mut impl Write) -> Result<bo
         match terminate_if_still_owner(port, owner)? {
             Outcome::Signalled => {
                 any_signalled = true;
-                writeln!(out, "Sent SIGTERM to {owner}.")?;
+                report(out, format_args!("Sent SIGTERM to {owner}."));
             }
-            Outcome::NoLongerOwner => writeln!(out, "Skipped {owner}, it no longer holds port {port}.")?,
+            Outcome::NoLongerOwner => {
+                report(out, format_args!("Skipped {owner}, it no longer holds port {port}."));
+            }
         }
     }
     Ok(any_signalled)
+}
+
+/// Once signals are being sent, a reader that went away must not stop the rest of the work. The exit
+/// code still tells how it ended.
+fn report(out: &mut impl Write, message: fmt::Arguments<'_>) {
+    let _ = writeln!(out, "{message}");
 }
 
 /// The user may have taken minutes to answer, and the PID may belong to another process by now.

@@ -1,5 +1,5 @@
 use std::env;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, PipeWriter, Read, Write};
 use std::net::TcpListener;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::Arc;
@@ -92,6 +92,13 @@ pub fn run_with_input(command: &mut Command, input: &str) -> Output {
     // The program may end without reading its input, which breaks the pipe.
     let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
     child.wait_with_output().unwrap()
+}
+
+/// A pipe whose reader is already gone.
+pub fn closed_pipe() -> PipeWriter {
+    let (reader, writer) = io::pipe().unwrap();
+    drop(reader);
+    writer
 }
 
 pub fn stdout(output: &Output) -> String {
