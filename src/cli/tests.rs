@@ -6,6 +6,22 @@ fn parse_words(words: &str) -> Result<Command, Error> {
     parse(words.split_whitespace().map(OsString::from))
 }
 
+fn tcp(port: Option<u16>) -> Query {
+    Query { protocol: Protocol::Tcp, port }
+}
+
+fn list(port: Option<u16>) -> Command {
+    Command::List { query: tcp(port), columns: Columns::Basic, format: Format::Table }
+}
+
+fn watch(port: Option<u16>, interval: Duration) -> Command {
+    Command::Watch { query: tcp(port), columns: Columns::Basic, interval }
+}
+
+fn kill(confirmation: Confirmation) -> Command {
+    Command::Kill { protocol: Protocol::Tcp, port: 80, confirmation }
+}
+
 fn assert_usage_error(words: &str) {
     let result = parse_words(words);
     assert!(matches!(result, Err(Error::Usage(_))), "{words:?} gave {result:?}");
@@ -13,18 +29,18 @@ fn assert_usage_error(words: &str) {
 
 #[test]
 fn no_arguments_list_everything() {
-    assert_eq!(parse_words("").unwrap(), Command::List { port: None });
+    assert_eq!(parse_words("").unwrap(), list(None));
 }
 
 #[test]
 fn list_accepts_a_port_with_or_without_its_name() {
-    assert_eq!(parse_words("3000").unwrap(), Command::List { port: Some(3000) });
-    assert_eq!(parse_words("list 3000").unwrap(), Command::List { port: Some(3000) });
+    assert_eq!(parse_words("3000").unwrap(), list(Some(3000)));
+    assert_eq!(parse_words("list 3000").unwrap(), list(Some(3000)));
 }
 
 #[test]
 fn watch_accepts_options_in_any_order() {
-    let expected = Command::Watch { port: Some(80), interval: Duration::from_secs(5) };
+    let expected = watch(Some(80), Duration::from_secs(5));
     assert_eq!(parse_words("watch 80 --interval 5").unwrap(), expected);
     assert_eq!(parse_words("watch --interval 5 80").unwrap(), expected);
     assert_eq!(parse_words("watch --interval=5 80").unwrap(), expected);
@@ -32,13 +48,13 @@ fn watch_accepts_options_in_any_order() {
 
 #[test]
 fn watch_has_a_default_interval() {
-    assert_eq!(parse_words("watch").unwrap(), Command::Watch { port: None, interval: DEFAULT_INTERVAL });
+    assert_eq!(parse_words("watch").unwrap(), watch(None, DEFAULT_INTERVAL));
 }
 
 #[test]
 fn kill_asks_unless_told_otherwise() {
-    let asking = Command::Kill { port: 80, confirmation: Confirmation::Ask };
-    let confirmed = Command::Kill { port: 80, confirmation: Confirmation::AlreadyGiven };
+    let asking = kill(Confirmation::Ask);
+    let confirmed = kill(Confirmation::AlreadyGiven);
     assert_eq!(parse_words("kill 80").unwrap(), asking);
     assert_eq!(parse_words("kill 80 --yes").unwrap(), confirmed);
     assert_eq!(parse_words("kill -y 80").unwrap(), confirmed);
@@ -66,6 +82,12 @@ fn invalid_arguments_are_rejected() {
         "list abc",
         "list 80 --yes",
         "watch --interval",
+        "watch --json",
+        "kill 80 --json",
+        "kill 80 --wide",
+        "list --interval 5",
+        "--udp=yes",
+        "--unknown",
         "watch --interval 0",
         "watch --interval=",
         "watch --interval=0",
@@ -83,4 +105,21 @@ fn invalid_arguments_are_rejected() {
 fn non_utf8_argument_is_rejected() {
     let result = parse([OsString::from_vec(vec![0xff])].into_iter());
     assert!(matches!(result, Err(Error::Usage(_))));
+}
+
+#[test]
+fn list_options_work_with_or_without_the_command() {
+    let query = Query { protocol: Protocol::Udp, port: Some(53) };
+    let expected = Command::List { query, columns: Columns::Wide, format: Format::Json };
+    assert_eq!(parse_words("list 53 --udp --wide --json").unwrap(), expected);
+    assert_eq!(parse_words("--json 53 --wide --udp").unwrap(), expected);
+}
+
+#[test]
+fn watch_and_kill_accept_udp() {
+    let query = Query { protocol: Protocol::Udp, port: None };
+    let watch = Command::Watch { query, columns: Columns::Wide, interval: DEFAULT_INTERVAL };
+    assert_eq!(parse_words("watch --udp --wide").unwrap(), watch);
+    let kill = Command::Kill { protocol: Protocol::Udp, port: 53, confirmation: Confirmation::Ask };
+    assert_eq!(parse_words("kill 53 --udp").unwrap(), kill);
 }

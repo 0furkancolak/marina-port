@@ -4,7 +4,7 @@ use ratatui::backend::TestBackend;
 
 use super::*;
 use crate::error::Error;
-use crate::listener::Owner;
+use crate::listener::{Owner, Protocol};
 
 const WIDTH: u16 = 80;
 
@@ -13,11 +13,13 @@ fn listener(port: u16) -> Listener {
         port,
         address: "127.0.0.1".to_owned(),
         owner: Owner { pid: Pid::from_raw(42), command: "node".to_owned() },
+        user: None,
+        directory: None,
     }
 }
 
 fn new_view(port: Option<u16>) -> View {
-    View::new(port, Duration::from_secs(2))
+    View::new(Query { protocol: Protocol::Tcp, port }, Columns::Basic, Duration::from_secs(2))
 }
 
 fn screen(view: &mut View, height: u16) -> String {

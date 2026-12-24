@@ -8,7 +8,8 @@ use nix::sys::signal::{self, Signal};
 use nix::unistd::Pid;
 
 use crate::error::{Error, join_owners};
-use crate::listener::{Owner, distinct_owners};
+use crate::listener::{Owner, Protocol, Query, distinct_owners};
+use crate::table::Columns;
 use crate::{lsof, table};
 
 #[cfg(test)]
@@ -34,29 +35,31 @@ enum Outcome {
 }
 
 pub fn run(
+    protocol: Protocol,
     port: u16,
     confirmation: Confirmation,
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<(), Error> {
-    let listeners = lsof::scan(Some(port))?;
+    let query = Query::single_port(protocol, port);
+    let listeners = lsof::scan(query)?;
     let owners = distinct_owners(&listeners);
-    check_targets(port, &owners)?;
-    table::print(out, &listeners, Some(port)).map_err(Error::CannotAsk)?;
+    check_targets(protocol, port, &owners)?;
+    table::print(out, &listeners, query, Columns::Basic).map_err(Error::CannotAsk)?;
     if confirmation == Confirmation::Ask && !confirm(&owners, input, out).map_err(Error::CannotAsk)? {
         return Err(Error::NotConfirmed);
     }
-    if !terminate_all(port, &owners, out)? {
+    if !terminate_all(query, port, &owners, out)? {
         return Err(Error::OwnerChanged(port));
     }
-    wait_for_release(port)?;
+    wait_for_release(query, port)?;
     report(out, format_args!("Port {port} is free."));
     Ok(())
 }
 
-fn check_targets(port: u16, owners: &[Owner]) -> Result<(), Error> {
+fn check_targets(protocol: Protocol, port: u16, owners: &[Owner]) -> Result<(), Error> {
     if owners.is_empty() {
-        return Err(Error::NoListener(port));
+        return Err(Error::NoListener { protocol, port });
     }
     match owners.iter().find(|owner| owner.pid == FIRST_PROCESS) {
         Some(owner) => Err(Error::ProtectedOwner(owner.clone())),
@@ -75,10 +78,10 @@ fn confirm(owners: &[Owner], input: &mut impl BufRead, out: &mut impl Write) -> 
 }
 
 /// Returns whether at least one process was signalled.
-fn terminate_all(port: u16, owners: &[Owner], out: &mut impl Write) -> Result<bool, Error> {
+fn terminate_all(query: Query, port: u16, owners: &[Owner], out: &mut impl Write) -> Result<bool, Error> {
     let mut any_signalled = false;
     for owner in owners {
-        match terminate_if_still_owner(port, owner)? {
+        match terminate_if_still_owner(query, owner)? {
             Outcome::Signalled => {
                 any_signalled = true;
                 report(out, format_args!("Sent SIGTERM to {owner}."));
@@ -98,8 +101,8 @@ fn report(out: &mut impl Write, message: fmt::Arguments<'_>) {
 }
 
 /// The user may have taken minutes to answer, and the PID may belong to another process by now.
-fn terminate_if_still_owner(port: u16, owner: &Owner) -> Result<Outcome, Error> {
-    let current_owners = distinct_owners(&lsof::scan(Some(port))?);
+fn terminate_if_still_owner(query: Query, owner: &Owner) -> Result<Outcome, Error> {
+    let current_owners = distinct_owners(&lsof::scan(query)?);
     if !current_owners.contains(owner) {
         return Ok(Outcome::NoLongerOwner);
     }
@@ -111,10 +114,10 @@ fn terminate_if_still_owner(port: u16, owner: &Owner) -> Result<Outcome, Error> 
     }
 }
 
-fn wait_for_release(port: u16) -> Result<(), Error> {
+fn wait_for_release(query: Query, port: u16) -> Result<(), Error> {
     let started = Instant::now();
     loop {
-        let owners = distinct_owners(&lsof::scan(Some(port))?);
+        let owners = distinct_owners(&lsof::scan(query)?);
         if owners.is_empty() {
             return Ok(());
         }

@@ -5,8 +5,9 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use crate::error::Error;
-use crate::listener::Listener;
+use crate::listener::{Listener, Query};
 use crate::lsof;
+use crate::table::Columns;
 
 pub type ScanResult = Result<Vec<Listener>, Error>;
 
@@ -19,10 +20,10 @@ pub struct Scanner {
 }
 
 impl Scanner {
-    pub fn start(port: Option<u16>, interval: Duration, stop: Arc<AtomicBool>) -> Self {
+    pub fn start(query: Query, columns: Columns, interval: Duration, stop: Arc<AtomicBool>) -> Self {
         let (sender, results) = mpsc::channel();
         let thread_stop = Arc::clone(&stop);
-        let thread = thread::spawn(move || scan_repeatedly(port, interval, &thread_stop, &sender));
+        let thread = thread::spawn(move || scan_repeatedly(query, columns, interval, &thread_stop, &sender));
         Scanner { results, stop, thread: Some(thread) }
     }
 
@@ -42,11 +43,25 @@ impl Drop for Scanner {
     }
 }
 
-fn scan_repeatedly(port: Option<u16>, interval: Duration, stop: &AtomicBool, results: &Sender<ScanResult>) {
+fn scan_repeatedly(
+    query: Query,
+    columns: Columns,
+    interval: Duration,
+    stop: &AtomicBool,
+    results: &Sender<ScanResult>,
+) {
     while !stop.load(Ordering::Relaxed) {
-        if results.send(lsof::scan_unless_stopped(port, stop)).is_err() {
+        if results.send(scan(query, columns, stop)).is_err() {
             return;
         }
         thread::park_timeout(interval);
     }
+}
+
+fn scan(query: Query, columns: Columns, stop: &AtomicBool) -> ScanResult {
+    let mut listeners = lsof::scan_unless_stopped(query, stop)?;
+    if columns == Columns::Wide {
+        lsof::add_directories(&mut listeners, stop)?;
+    }
+    Ok(listeners)
 }

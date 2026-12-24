@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use nix::errno::Errno;
 
-use crate::listener::Owner;
+use crate::listener::{Owner, Protocol};
 
 const EXIT_FAILURE: u8 = 1;
 const EXIT_USAGE: u8 = 2;
@@ -19,7 +19,7 @@ pub enum Error {
     Interrupted,
     LsofFailed(String),
     UnexpectedLsofOutput(String),
-    NoListener(u16),
+    NoListener { protocol: Protocol, port: u16 },
     ProtectedOwner(Owner),
     NotConfirmed,
     CannotAsk(io::Error),
@@ -58,9 +58,9 @@ impl fmt::Display for Error {
             Error::Interrupted => write!(f, "interrupted"),
             Error::LsofFailed(message) => write!(f, "lsof failed: {message}"),
             Error::UnexpectedLsofOutput(detail) => write!(f, "unexpected lsof output: {detail}"),
-            Error::NoListener(port) => write!(
+            Error::NoListener { protocol, port } => write!(
                 f,
-                "no visible process listens on TCP port {port} (processes of other users may need sudo)"
+                "no visible process listens on {protocol} port {port} (processes of other users may need sudo)"
             ),
             Error::ProtectedOwner(owner) => {
                 write!(f, "refusing to signal {owner}, the system's first process")

@@ -1,5 +1,6 @@
 mod kill;
 mod list;
+mod query;
 mod support;
 mod watch;
 

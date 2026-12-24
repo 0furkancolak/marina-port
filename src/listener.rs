@@ -2,6 +2,34 @@ use std::fmt;
 
 use nix::unistd::Pid;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    Tcp,
+    Udp,
+}
+
+impl fmt::Display for Protocol {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Protocol::Tcp => "TCP",
+            Protocol::Udp => "UDP",
+        })
+    }
+}
+
+/// Which sockets to look for. Without a port, all of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Query {
+    pub protocol: Protocol,
+    pub port: Option<u16>,
+}
+
+impl Query {
+    pub fn single_port(protocol: Protocol, port: u16) -> Self {
+        Query { protocol, port: Some(port) }
+    }
+}
+
 /// The process behind a listening socket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owner {
@@ -15,12 +43,15 @@ impl fmt::Display for Owner {
     }
 }
 
-/// One listening TCP socket.
+/// One listening TCP socket, or one UDP socket that accepts datagrams from anyone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listener {
     pub port: u16,
     pub address: String,
     pub owner: Owner,
+    pub user: Option<String>,
+    /// Looked up separately, see `lsof::add_directories`.
+    pub directory: Option<String>,
 }
 
 /// Each process once, even when it listens on several addresses.

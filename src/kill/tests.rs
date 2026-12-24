@@ -34,7 +34,10 @@ fn question_names_every_target() {
 
 #[test]
 fn first_process_is_never_a_target() {
-    assert!(matches!(check_targets(22, &[owner(42), owner(1)]), Err(Error::ProtectedOwner(_))));
-    assert!(matches!(check_targets(22, &[]), Err(Error::NoListener(22))));
-    assert!(check_targets(22, &[owner(42)]).is_ok());
+    assert!(matches!(
+        check_targets(Protocol::Tcp, 22, &[owner(42), owner(1)]),
+        Err(Error::ProtectedOwner(_))
+    ));
+    assert!(matches!(check_targets(Protocol::Tcp, 22, &[]), Err(Error::NoListener { port: 22, .. })));
+    assert!(check_targets(Protocol::Tcp, 22, &[owner(42)]).is_ok());
 }

@@ -13,19 +13,21 @@ use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::error::Error;
+use crate::listener::Query;
+use crate::table::Columns;
 use scanner::Scanner;
 use view::View;
 
 const INPUT_WAIT: Duration = Duration::from_millis(200);
 
-pub fn run(port: Option<u16>, interval: Duration) -> Result<(), Error> {
+pub fn run(query: Query, columns: Columns, interval: Duration) -> Result<(), Error> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(Error::NotATerminal);
     }
     let stop = stop_on_signals()?;
-    let scanner = Scanner::start(port, interval, Arc::clone(&stop));
+    let scanner = Scanner::start(query, columns, interval, Arc::clone(&stop));
     let result = ratatui::try_init().and_then(|mut terminal| {
-        refresh_until_quit(&mut terminal, View::new(port, interval), &scanner, &stop)
+        refresh_until_quit(&mut terminal, View::new(query, columns, interval), &scanner, &stop)
     });
     ratatui::restore();
     Ok(result?)

@@ -8,16 +8,20 @@ const LINUX_SAMPLE: &str = include_str!("samples/linux.txt");
 
 fn listener(port: u16, address: &str, pid: i32, command: &str) -> Listener {
     let owner = Owner { pid: Pid::from_raw(pid), command: command.to_owned() };
-    Listener { port, address: address.to_owned(), owner }
+    Listener { port, address: address.to_owned(), owner, user: None, directory: None }
+}
+
+fn parse_tcp(output: &str) -> Result<Vec<Listener>, Error> {
+    parse(output, Protocol::Tcp)
 }
 
 fn parse_command(command: &str) -> String {
     let output = format!("p1\nc{command}\nf3\nn*:80\nTST=LISTEN\n");
-    parse(&output).unwrap().remove(0).owner.command
+    parse_tcp(&output).unwrap().remove(0).owner.command
 }
 
 fn assert_unexpected(output: &str) {
-    let result = parse(output);
+    let result = parse_tcp(output);
     assert!(matches!(result, Err(Error::UnexpectedLsofOutput(_))), "{output:?} gave {result:?}");
 }
 
@@ -30,36 +34,36 @@ fn macos_sample_is_sorted_and_free_of_duplicates() {
         listener(49155, "*", 412, "rapportd"),
         listener(52011, "127.0.0.1", 2210, "Code Helper (Plugin)"),
     ];
-    assert_eq!(parse(MACOS_SAMPLE).unwrap(), expected);
+    assert_eq!(parse_tcp(MACOS_SAMPLE).unwrap(), expected);
 }
 
 #[test]
 fn linux_sample() {
     let expected =
         [listener(35687, "127.0.0.1", 25479, "python3"), listener(46487, "127.0.0.1", 370, "claude")];
-    assert_eq!(parse(LINUX_SAMPLE).unwrap(), expected);
+    assert_eq!(parse_tcp(LINUX_SAMPLE).unwrap(), expected);
 }
 
 #[test]
 fn empty_output_has_no_listeners() {
-    assert_eq!(parse("").unwrap(), []);
+    assert_eq!(parse_tcp("").unwrap(), []);
 }
 
 #[test]
 fn sockets_in_other_states_are_skipped() {
     let output = "p5\ncssh\nf3\nn10.0.0.2:50000->10.0.0.3:22\nTST=ESTABLISHED\nf4\nn*:22\nTST=LISTEN\n";
-    assert_eq!(parse(output).unwrap(), [listener(22, "*", 5, "ssh")]);
+    assert_eq!(parse_tcp(output).unwrap(), [listener(22, "*", 5, "ssh")]);
 }
 
 #[test]
 fn socket_without_a_port_is_skipped() {
-    assert_eq!(parse("p5\ncx\nf3\nn*:*\nTST=LISTEN\n").unwrap(), []);
+    assert_eq!(parse_tcp("p5\ncx\nf3\nn*:*\nTST=LISTEN\n").unwrap(), []);
 }
 
 #[test]
 fn unknown_fields_are_ignored() {
     let output = "p5\ncx\nf3\ntIPv4\nPTCP\nn*:80\nTST=LISTEN\n";
-    assert_eq!(parse(output).unwrap(), [listener(80, "*", 5, "x")]);
+    assert_eq!(parse_tcp(output).unwrap(), [listener(80, "*", 5, "x")]);
 }
 
 #[test]
@@ -96,4 +100,17 @@ fn malformed_output_is_an_error() {
     ] {
         assert_unexpected(output);
     }
+}
+
+#[test]
+fn user_belongs_to_its_process() {
+    let output = "p5\ncx\nLayşe\nf3\nn*:80\nTST=LISTEN\np6\ncy\nf3\nn*:81\nTST=LISTEN\n";
+    let users: Vec<_> = parse_tcp(output).unwrap().into_iter().map(|listener| listener.user).collect();
+    assert_eq!(users, [Some("ayşe".to_owned()), None]);
+}
+
+#[test]
+fn udp_sockets_connected_to_one_peer_are_skipped() {
+    let output = "p5\ncdns\nf3\nn127.0.0.1:53\nTQR=0\nf4\nn127.0.0.1:46061->127.0.0.1:53\nf5\nn*:*\n";
+    assert_eq!(parse(output, Protocol::Udp).unwrap(), [listener(53, "127.0.0.1", 5, "dns")]);
 }

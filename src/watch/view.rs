@@ -8,8 +8,8 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Row, Table, TableState};
 
 use super::scanner::ScanResult;
-use crate::listener::Listener;
-use crate::table;
+use crate::listener::{Listener, Query};
+use crate::table::{self, Columns};
 
 #[cfg(test)]
 mod tests;
@@ -18,7 +18,8 @@ const HEADER_ROWS: u16 = 1;
 const KEY_HELP: &str = "q: quit   Up/Down, PgUp/PgDn, Home/End: move";
 
 pub struct View {
-    port: Option<u16>,
+    query: Query,
+    columns: Columns,
     interval: Duration,
     listeners: Vec<Listener>,
     last_success: Option<Instant>,
@@ -29,9 +30,10 @@ pub struct View {
 }
 
 impl View {
-    pub fn new(port: Option<u16>, interval: Duration) -> Self {
+    pub fn new(query: Query, columns: Columns, interval: Duration) -> Self {
         View {
-            port,
+            query,
+            columns,
             interval,
             listeners: Vec::new(),
             last_success: None,
@@ -98,7 +100,10 @@ impl View {
     }
 
     fn title(&self) -> String {
-        let scope = self.port.map_or("listening TCP ports".to_owned(), |port| format!("TCP port {port}"));
+        let scope = match self.query {
+            Query { protocol, port: Some(port) } => format!("{protocol} port {port}"),
+            Query { protocol, port: None } => format!("listening {protocol} ports"),
+        };
         format!("marina-port: {scope}, every {} s", self.interval.as_secs())
     }
 
@@ -106,7 +111,7 @@ impl View {
         self.page_rows = usize::from(area.height.saturating_sub(HEADER_ROWS));
         if self.listeners.is_empty() {
             let message =
-                if self.last_success.is_some() { table::empty_message(self.port) } else { String::new() };
+                if self.last_success.is_some() { table::empty_message(self.query) } else { String::new() };
             frame.render_widget(Paragraph::new(message), area);
             return;
         }
@@ -114,10 +119,12 @@ impl View {
         let last_page_start = self.listeners.len().saturating_sub(self.page_rows);
         *self.table_state.offset_mut() = self.table_state.offset().min(last_page_start);
 
-        let rows: Vec<_> = self.listeners.iter().map(table::cells).collect();
-        let widths = table::column_widths(&rows).map(|width| Constraint::Length(width as u16));
+        let mut rows = vec![self.columns.headers()];
+        rows.extend(self.listeners.iter().map(|listener| self.columns.cells(listener)));
+        let widths = table::column_widths(&rows).into_iter().map(|width| Constraint::Length(width as u16));
+        let headers = Row::new(rows.remove(0));
         let table = Table::new(rows.into_iter().map(Row::new), widths)
-            .header(Row::new(table::HEADERS).bold())
+            .header(headers.bold())
             .column_spacing(2)
             .row_highlight_style(Style::new().reversed());
         frame.render_stateful_widget(table, area, &mut self.table_state);
