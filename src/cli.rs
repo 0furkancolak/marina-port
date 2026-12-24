@@ -11,9 +11,9 @@ pub const HELP: &str = "\
 Shows which process holds a TCP port and closes it on request.
 
 Usage:
-  port-watch [list] [PORT]                  List listening TCP ports
-  port-watch watch [PORT] [--interval SEC]  Refresh the list on screen (default: 2 seconds)
-  port-watch kill PORT [--yes]              Send SIGTERM to the process that holds PORT
+  marina-port [list] [PORT]                  List listening TCP ports
+  marina-port watch [PORT] [--interval SEC]  Refresh the list on screen (default: 2 seconds)
+  marina-port kill PORT [--yes]              Send SIGTERM to the process that holds PORT
 
 Options:
   --interval SEC  Seconds between refreshes, from 1 to 3600

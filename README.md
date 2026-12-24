@@ -1,4 +1,4 @@
-# port-watch
+# marina-port
 
 Portu tutan süreci gösterir ve kapatır.
 
@@ -13,12 +13,12 @@ Rust 1.88 veya üstü ve `lsof` gerekir. `lsof` macOS ile birlikte gelir. Linux'
 ```console
 $ cargo install --locked --path .
 
-$ port-watch
+$ marina-port
 PORT   PID    PROCESS          ADDRESS
 42905  25328  environment-man  127.0.0.1
 44723  30247  python3          127.0.0.1
 
-$ port-watch kill 44723
+$ marina-port kill 44723
 PORT   PID    PROCESS  ADDRESS
 44723  30247  python3  127.0.0.1
 Send SIGTERM to python3 (PID 30247)? [y/N] y
@@ -28,11 +28,11 @@ Port 44723 is free.
 
 | Komut | Ne yapar |
 | --- | --- |
-| `port-watch` veya `port-watch list` | Bütün dinlenen portları listeler |
-| `port-watch list 3000` | Yalnızca 3000 portunu gösterir |
-| `port-watch watch [3000] [--interval 5]` | Listeyi canlı gösterir. Varsayılan aralık 2 saniyedir. Ok tuşlarıyla gezilir, `q` ile çıkılır |
-| `port-watch kill 3000` | Onay sorar, sonra SIGTERM gönderir |
-| `port-watch kill 3000 --yes` | Onay sormadan gönderir |
+| `marina-port` veya `marina-port list` | Bütün dinlenen portları listeler |
+| `marina-port list 3000` | Yalnızca 3000 portunu gösterir |
+| `marina-port watch [3000] [--interval 5]` | Listeyi canlı gösterir. Varsayılan aralık 2 saniyedir. Ok tuşlarıyla gezilir, `q` ile çıkılır |
+| `marina-port kill 3000` | Onay sorar, sonra SIGTERM gönderir |
+| `marina-port kill 3000 --yes` | Onay sormadan gönderir |
 
 Çıkış kodu başarıda 0, hatada veya onay verilmediğinde 1, yanlış argümanda 2'dir. Boş liste hata sayılmaz.
 

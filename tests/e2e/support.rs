@@ -5,7 +5,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const BEHAVIOUR: &str = "PORT_WATCH_TEST_LISTENER";
+const BEHAVIOUR: &str = "MARINA_PORT_TEST_LISTENER";
 const IGNORES_SIGTERM: &str = "ignores-sigterm";
 const DIES_ON_SIGTERM: &str = "dies-on-sigterm";
 const PORT_PREFIX: &str = "listening on ";
@@ -80,8 +80,8 @@ fn listener_process() {
     io::stdin().read_to_end(&mut Vec::new()).unwrap();
 }
 
-pub fn port_watch(args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_port-watch"));
+pub fn marina_port(args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_marina-port"));
     command.args(args);
     command
 }

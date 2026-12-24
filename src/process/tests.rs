@@ -17,7 +17,7 @@ fn shell(script: &str) -> Command {
 
 /// A command that records its PID and then hangs without spawning anything.
 fn hanging_command(name: &str) -> (Command, PathBuf) {
-    let pid_file = env::temp_dir().join(format!("port-watch-{}-{name}", process::id()));
+    let pid_file = env::temp_dir().join(format!("marina-port-{}-{name}", process::id()));
     let mut command = shell("echo $$ > \"$PID_FILE\"; exec sleep 60");
     command.env("PID_FILE", &pid_file);
     (command, pid_file)

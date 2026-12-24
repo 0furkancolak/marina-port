@@ -334,6 +334,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "marina-port"
+version = "0.1.0"
+dependencies = [
+ "nix",
+ "ratatui",
+ "signal-hook",
+]
+
+[[package]]
 name = "mio"
 version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -435,15 +444,6 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "port-watch"
-version = "0.1.0"
-dependencies = [
- "nix",
- "ratatui",
- "signal-hook",
 ]
 
 [[package]]

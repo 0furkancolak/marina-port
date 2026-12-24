@@ -11,12 +11,12 @@ use nix::sys::signal::{self, Signal};
 use nix::sys::termios::{LocalFlags, tcgetattr};
 use nix::unistd::Pid;
 
-use crate::support::{ListenerProcess, port_watch, stderr};
+use crate::support::{ListenerProcess, marina_port, stderr};
 
 const WINDOW: Winsize = Winsize { ws_row: 24, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-/// `port-watch watch` running in a terminal of its own.
+/// `marina-port watch` running in a terminal of its own.
 pub struct WatchSession {
     child: Child,
     keyboard: File,
@@ -95,7 +95,7 @@ fn read_in_background(mut master: File) -> Receiver<Vec<u8>> {
 fn refreshes_when_the_port_closes_and_quits_on_q() {
     let listener = ListenerProcess::start();
     let port = listener.port.to_string();
-    let mut session = WatchSession::start(&mut port_watch(&["watch", &port, "--interval", "1"]));
+    let mut session = WatchSession::start(&mut marina_port(&["watch", &port, "--interval", "1"]));
     session.wait_for_text(&listener.pid().to_string());
     assert!(!session.echoes_input());
 
@@ -109,7 +109,7 @@ fn refreshes_when_the_port_closes_and_quits_on_q() {
 
 #[test]
 fn sigterm_restores_the_terminal() {
-    let mut session = WatchSession::start(&mut port_watch(&["watch"]));
+    let mut session = WatchSession::start(&mut marina_port(&["watch"]));
     session.wait_for_text("updated");
     assert!(!session.echoes_input());
 
@@ -120,7 +120,7 @@ fn sigterm_restores_the_terminal() {
 
 #[test]
 fn needs_a_terminal() {
-    let output = port_watch(&["watch"]).stdin(Stdio::null()).output().unwrap();
+    let output = marina_port(&["watch"]).stdin(Stdio::null()).output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("needs a terminal"), "{}", stderr(&output));
 }

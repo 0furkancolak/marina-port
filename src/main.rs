@@ -20,7 +20,7 @@ fn main() -> ExitCode {
         Err(error) if error.is_broken_pipe() => ExitCode::SUCCESS,
         Err(error) => {
             // Nothing is left to report to if stderr itself is closed.
-            let _ = writeln!(io::stderr(), "port-watch: {error}");
+            let _ = writeln!(io::stderr(), "marina-port: {error}");
             ExitCode::from(error.exit_code())
         }
     }
@@ -30,7 +30,7 @@ fn run(command: Command) -> Result<(), Error> {
     let mut stdout = io::stdout().lock();
     match command {
         Command::Help => stdout.write_all(cli::HELP.as_bytes())?,
-        Command::Version => writeln!(stdout, "port-watch {}", env!("CARGO_PKG_VERSION"))?,
+        Command::Version => writeln!(stdout, "marina-port {}", env!("CARGO_PKG_VERSION"))?,
         Command::List { port } => table::print(&mut stdout, &lsof::scan(port)?, port)?,
         Command::Watch { port, interval } => {
             drop(stdout);

@@ -1,5 +1,5 @@
 [package]
-name = "port-watch"
+name = "marina-port"
 version = "0.1.0"
 edition = "2024"
 description = "Shows which process holds a TCP port and closes it on request"

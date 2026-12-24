@@ -73,7 +73,7 @@ impl View {
 
     fn title(&self) -> String {
         let scope = self.port.map_or("listening TCP ports".to_owned(), |port| format!("TCP port {port}"));
-        format!("port-watch: {scope}, every {} s", self.interval.as_secs())
+        format!("marina-port: {scope}, every {} s", self.interval.as_secs())
     }
 
     fn draw_listeners(&mut self, frame: &mut Frame, area: Rect) {

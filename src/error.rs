@@ -37,7 +37,7 @@ impl Error {
         }
     }
 
-    /// True when the reader of our output went away, as in `port-watch | head -1`.
+    /// True when the reader of our output went away, as in `marina-port | head -1`.
     pub fn is_broken_pipe(&self) -> bool {
         matches!(self, Error::Io(error) if error.kind() == io::ErrorKind::BrokenPipe)
     }
@@ -52,7 +52,7 @@ impl From<io::Error> for Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Usage(message) => write!(f, "{message}\nTry 'port-watch --help'."),
+            Error::Usage(message) => write!(f, "{message}\nTry 'marina-port --help'."),
             Error::Io(error) => write!(f, "{error}"),
             Error::CannotStart { program, source } => write!(f, "cannot run {program}: {source}"),
             Error::TimedOut { program, after } => {
@@ -78,7 +78,7 @@ impl fmt::Display for Error {
             Error::PortStillHeld { port, owners } => {
                 write!(f, "port {port} is still held by {}", join_owners(owners))
             }
-            Error::NotATerminal => write!(f, "watch needs a terminal, use 'port-watch list' in scripts"),
+            Error::NotATerminal => write!(f, "watch needs a terminal, use 'marina-port list' in scripts"),
         }
     }
 }

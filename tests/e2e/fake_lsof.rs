@@ -11,7 +11,7 @@ use nix::errno::Errno;
 use nix::sys::signal;
 use nix::unistd::Pid;
 
-use crate::support::{ListenerProcess, port_watch, stderr};
+use crate::support::{ListenerProcess, marina_port, stderr};
 use crate::watch::WatchSession;
 
 struct FakeLsof {
@@ -20,7 +20,7 @@ struct FakeLsof {
 
 impl FakeLsof {
     fn new(name: &str, script: &str) -> Self {
-        let directory = env::temp_dir().join(format!("port-watch-{}-{name}", process::id()));
+        let directory = env::temp_dir().join(format!("marina-port-{}-{name}", process::id()));
         fs::create_dir_all(&directory).unwrap();
         let source = directory.join("source");
         fs::write(&source, format!("#!/bin/sh\n{script}\n")).unwrap();
@@ -34,7 +34,7 @@ impl FakeLsof {
 
     fn command(&self, args: &[&str]) -> Command {
         let path = format!("{}:{}", self.directory.display(), env::var("PATH").unwrap());
-        let mut command = port_watch(args);
+        let mut command = marina_port(args);
         command.env("PATH", path).current_dir(&self.directory);
         command
     }
