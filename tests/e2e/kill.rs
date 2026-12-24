@@ -1,0 +1,56 @@
+use std::net::TcpListener;
+
+use nix::sys::signal::Signal;
+
+use crate::support::{ListenerProcess, port_watch, run_with_input, stderr, stdout};
+
+#[test]
+fn confirmed_kill_sends_sigterm_and_frees_the_port() {
+    let mut listener = ListenerProcess::start();
+    let port = listener.port.to_string();
+    // The helper stays a zombie until it is waited for, but its socket closes right away.
+    let output = run_with_input(&mut port_watch(&["kill", &port]), "y\n");
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+
+    let text = stdout(&output);
+    assert!(text.contains(&format!("(PID {})? [y/N]", listener.pid())), "{text}");
+    assert!(text.contains(&format!("Port {port} is free.")), "{text}");
+}
+
+#[test]
+fn yes_flag_skips_the_question() {
+    let mut listener = ListenerProcess::start();
+    let output = run_with_input(&mut port_watch(&["kill", &listener.port.to_string(), "--yes"]), "");
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(!stdout(&output).contains("[y/N]"));
+    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+}
+
+#[test]
+fn nothing_happens_without_a_yes() {
+    let mut listener = ListenerProcess::start();
+    for input in ["n\n", "\n", ""] {
+        let output = run_with_input(&mut port_watch(&["kill", &listener.port.to_string()]), input);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stderr(&output).contains("no signal was sent"), "{}", stderr(&output));
+        assert!(listener.is_running());
+    }
+}
+
+#[test]
+fn process_that_ignores_sigterm_is_reported() {
+    let mut listener = ListenerProcess::start_ignoring_sigterm();
+    let output = port_watch(&["kill", &listener.port.to_string(), "--yes"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("is still held by"), "{}", stderr(&output));
+    assert!(listener.is_running());
+}
+
+#[test]
+fn unused_port_is_reported() {
+    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let output = port_watch(&["kill", &port.to_string(), "--yes"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("no visible process"), "{}", stderr(&output));
+}

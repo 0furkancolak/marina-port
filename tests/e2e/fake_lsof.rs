@@ -1,0 +1,142 @@
+//! Situations a real `lsof` cannot be made to produce on demand. Linux only, because the macOS build
+//! does not look for `lsof` in `PATH`.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{self, Command, Output};
+use std::time::{Duration, Instant};
+use std::{env, fs, thread};
+
+use nix::errno::Errno;
+use nix::sys::signal;
+use nix::unistd::Pid;
+
+use crate::support::{ListenerProcess, port_watch, stderr};
+use crate::watch::WatchSession;
+
+struct FakeLsof {
+    directory: PathBuf,
+}
+
+impl FakeLsof {
+    fn new(name: &str, script: &str) -> Self {
+        let directory = env::temp_dir().join(format!("port-watch-{}-{name}", process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("source");
+        fs::write(&source, format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).unwrap();
+        // Writing the program here could fail with "text file busy": a process that another test
+        // starts at the same moment briefly inherits the open file. `cp` keeps it to itself.
+        let copied = Command::new("cp").arg(&source).arg(directory.join("lsof")).status().unwrap();
+        assert!(copied.success());
+        FakeLsof { directory }
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let path = format!("{}:{}", self.directory.display(), env::var("PATH").unwrap());
+        let mut command = port_watch(args);
+        command.env("PATH", path).current_dir(&self.directory);
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.command(args).output().unwrap()
+    }
+}
+
+impl Drop for FakeLsof {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.directory);
+    }
+}
+
+fn record(pid: u32, command: &str) -> String {
+    format!("p{pid}\\nc{command}\\nf3\\nn*:4000\\nTST=LISTEN\\n")
+}
+
+/// Prints `first` on the first call and `later` on every other one.
+fn changing_lsof(name: &str, first: &str, later: &str) -> FakeLsof {
+    let script = format!("if [ -e called ]; then printf '{later}'; else touch called; printf '{first}'; fi");
+    FakeLsof::new(name, &script)
+}
+
+fn assert_kill_spares(listener: &mut ListenerProcess, lsof: &FakeLsof) {
+    let output = lsof.run(&["kill", "4000", "--yes"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("changed in the meantime, no signal was sent"), "{}", stderr(&output));
+    assert!(listener.is_running());
+}
+
+#[test]
+fn process_that_released_the_port_is_not_signalled() {
+    let mut listener = ListenerProcess::start();
+    let lsof = changing_lsof("released", &record(listener.pid(), "node"), "");
+    assert_kill_spares(&mut listener, &lsof);
+}
+
+#[test]
+fn reused_pid_is_not_signalled() {
+    let mut listener = ListenerProcess::start();
+    let lsof = changing_lsof("reused", &record(listener.pid(), "node"), &record(listener.pid(), "postgres"));
+    assert_kill_spares(&mut listener, &lsof);
+}
+
+#[test]
+fn malformed_output_is_reported() {
+    let output = FakeLsof::new("malformed", "echo pabc").run(&["list"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("unexpected lsof output: invalid PID \"abc\""), "{}", stderr(&output));
+}
+
+#[test]
+fn failure_is_reported_with_its_message() {
+    let output = FakeLsof::new("failure", "echo 'illegal option' >&2; exit 1").run(&["list"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("lsof failed: illegal option"), "{}", stderr(&output));
+}
+
+#[test]
+fn output_cut_short_by_a_signal_is_not_trusted() {
+    let script = format!("printf '{}'; kill -KILL $$", record(1234, "node"));
+    let output = FakeLsof::new("killed", &script).run(&["list"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("lsof failed: signal: 9"), "{}", stderr(&output));
+}
+
+#[test]
+fn hanging_lsof_times_out() {
+    let output = FakeLsof::new("hanging", "exec sleep 60").run(&["list"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("did not finish within 5 seconds"), "{}", stderr(&output));
+}
+
+#[test]
+fn quitting_watch_ends_a_hanging_lsof() {
+    let lsof = FakeLsof::new("watch", "echo $$ > pid.new; mv pid.new pid; exec sleep 60");
+    let mut session = WatchSession::start(&mut lsof.command(&["watch"]));
+    session.wait_for_text("scanning");
+    let pid = wait_for_file(&lsof.directory.join("pid")).trim().parse().unwrap();
+
+    session.press("q");
+    assert!(session.wait_for_exit().success());
+    assert_eq!(signal::kill(Pid::from_raw(pid), None), Err(Errno::ESRCH));
+}
+
+fn wait_for_file(path: &Path) -> String {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Ok(content) = fs::read_to_string(path) {
+            return content;
+        }
+        assert!(Instant::now() < deadline, "{} was never written", path.display());
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn missing_lsof_is_reported() {
+    let lsof = FakeLsof::new("missing", "");
+    let output = lsof.command(&["list"]).env("PATH", "/nonexistent").output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("cannot run lsof"), "{}", stderr(&output));
+}
