@@ -1,6 +1,6 @@
 use super::*;
 
-/// Written by hand from the format in Apple's lsof 4.91 source, not captured on a Mac.
+/// Captured from lsof 4.91 on macOS 27.3. Only the user name was replaced.
 const MACOS_SAMPLE: &str = include_str!("samples/macos.txt");
 
 /// Captured from lsof 4.95 on Linux.
@@ -28,12 +28,15 @@ fn assert_unexpected(output: &str) {
 #[test]
 fn macos_sample_is_sorted_and_free_of_duplicates() {
     let expected = [
-        listener(5000, "*", 498, "ControlCenter"),
-        listener(5173, "[::1]", 7821, "node"),
-        listener(7000, "*", 498, "ControlCenter"),
-        listener(49155, "*", 412, "rapportd"),
-        listener(52011, "127.0.0.1", 2210, "Code Helper (Plugin)"),
-    ];
+        listener(5000, "*", 883, "AirPlay Receiver"),
+        listener(7000, "*", 883, "AirPlay Receiver"),
+        listener(52974, "*", 645, "rapportd"),
+        listener(59110, "127.0.0.1", 25274, "Harbor Helper (Test)"),
+        listener(59110, "[::1]", 25274, "Harbor Helper (Test)"),
+        listener(59113, "127.0.0.1", 25275, "çay bardağı"),
+        listener(59113, "[::1]", 25275, "çay bardağı"),
+    ]
+    .map(|listener| Listener { user: Some("user".to_owned()), ..listener });
     assert_eq!(parse_tcp(MACOS_SAMPLE).unwrap(), expected);
 }
 
