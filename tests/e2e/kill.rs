@@ -1,5 +1,6 @@
+use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::process::Stdio;
+use std::process::{Child, Stdio};
 
 use nix::sys::signal::Signal;
 
@@ -146,4 +147,36 @@ fn unused_range_is_reported() {
     let output = marina_port(&["kill", &format!("{port},{port}"), "--yes"]).output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("no visible process"), "{}", stderr(&output));
+}
+
+/// Reads until the question is on the screen, so the listeners have been read once by then.
+fn wait_for_question(program: &mut Child) {
+    let output = program.stdout.as_mut().unwrap();
+    let mut text = Vec::new();
+    while !text.ends_with(b"[y/N] ") {
+        let mut byte = [0];
+        output.read_exact(&mut byte).unwrap();
+        text.extend(byte);
+    }
+}
+
+#[test]
+fn process_that_lost_the_port_during_the_question_is_spared() {
+    let mut listener = ListenerProcess::start();
+    let port = listener.port;
+    let mut program = marina_port(&["kill", &port.to_string()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_for_question(&mut program);
+    listener.release_port();
+    let _successor = TcpListener::bind(("127.0.0.1", port)).unwrap();
+
+    program.stdin.take().unwrap().write_all(b"y\n").unwrap();
+    let output = program.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("changed in the meantime, no signal was sent"), "{}", stderr(&output));
+    assert!(listener.is_running());
 }

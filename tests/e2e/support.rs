@@ -11,6 +11,7 @@ const DIES_ON_SIGTERM: &str = "dies-on-sigterm";
 const USES_UDP: &str = "uses-udp";
 const KILLS_ITS_OWN_PORT: &str = "kills-its-own-port";
 const PORT_PREFIX: &str = "listening on ";
+const RELEASED: &str = "released";
 
 /// A process of our own that listens on a free port. These are the only processes the tests signal.
 pub struct ListenerProcess {
@@ -40,6 +41,14 @@ impl ListenerProcess {
 
     pub fn pid(&self) -> u32 {
         self.child.id()
+    }
+
+    /// The process gives up its port and keeps running.
+    pub fn release_port(&mut self) {
+        writeln!(self.child.stdin.as_mut().unwrap()).unwrap();
+        let mut line = String::new();
+        BufReader::new(self.child.stdout.as_mut().unwrap()).read_line(&mut line).unwrap();
+        assert_eq!(line.trim_end(), RELEASED);
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -85,14 +94,14 @@ fn listener_process() {
     }
     if behaviour == USES_UDP {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        return report_port_and_wait(socket.local_addr().unwrap().port());
+        return report_port_and_wait(socket.local_addr().unwrap().port(), socket);
     }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     if behaviour == KILLS_ITS_OWN_PORT {
         return kill_own_port_through_a_shell(port);
     }
-    report_port_and_wait(port);
+    report_port_and_wait(port, listener);
 }
 
 /// Makes this process the grandparent of `marina-port`.
@@ -108,8 +117,13 @@ pub fn output_of_killing_an_ancestor() -> Output {
     helper_command(KILLS_ITS_OWN_PORT).stdin(Stdio::null()).output().unwrap()
 }
 
-fn report_port_and_wait(port: u16) {
+/// Closes `socket` when a line arrives on stdin.
+fn report_port_and_wait(port: u16, socket: impl Sized) {
     println!("{PORT_PREFIX}{port}");
+    if io::stdin().read_line(&mut String::new()).unwrap() > 0 {
+        drop(socket);
+        println!("{RELEASED}");
+    }
     // The pipe closes when the test process ends for any reason, so the helper never outlives it.
     io::stdin().read_to_end(&mut Vec::new()).unwrap();
 }
