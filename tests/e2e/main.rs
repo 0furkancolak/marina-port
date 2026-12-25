@@ -1,3 +1,4 @@
+mod availability;
 mod filters;
 mod kill;
 mod list;
@@ -7,4 +8,4 @@ mod support;
 mod watch;
 
 #[cfg(target_os = "linux")]
-mod fake_lsof;
+mod fake_programs;

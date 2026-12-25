@@ -1,3 +1,5 @@
+mod availability;
+mod browser;
 mod cli;
 mod error;
 mod groups;
@@ -49,6 +51,17 @@ fn run(command: Command) -> Result<ExitCode, Error> {
         Command::Watch { query, columns, interval } => {
             drop(stdout);
             watch::run(query, columns, interval)?;
+        }
+        Command::Free { first_port } => {
+            writeln!(stdout, "{}", availability::find_free_port(first_port)?)?;
+        }
+        Command::Wait { endpoint, wanted, timeout } => {
+            availability::wait_until(endpoint, wanted, timeout)?;
+            ignore_closed_reader(writeln!(stdout, "{endpoint} is {}.", wanted.name()))?;
+        }
+        Command::Open { port } => {
+            let url = browser::open(port)?;
+            ignore_closed_reader(writeln!(stdout, "Opened {url}"))?;
         }
         Command::Kill { protocol, ports, confirmation, escalation } => {
             kill::run(protocol, &ports, confirmation, escalation, &mut io::stdin().lock(), &mut stdout)?;

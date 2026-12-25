@@ -107,6 +107,17 @@ fn invalid_arguments_are_rejected() {
         "list 80 --force",
         "watch --force",
         "--unknown",
+        "free 3000",
+        "free --from 3000-3010",
+        "free --from 0",
+        "wait",
+        "wait 80,81",
+        "wait 80 --until closed",
+        "wait 80 --timeout 0",
+        "wait 80 --timeout 86401",
+        "open",
+        "open 80-81",
+        "open 80 --udp",
         "3000-2999",
         "80,,81",
         "--process",
@@ -172,4 +183,15 @@ fn query_options_are_combined() {
         format: Format::Table,
     };
     assert_eq!(command, expected);
+}
+
+#[test]
+fn free_wait_and_open_have_defaults() {
+    assert_eq!(parse_words("free").unwrap(), Command::Free { first_port: 3000 });
+    assert_eq!(parse_words("open 80").unwrap(), Command::Open { port: 80 });
+    let endpoint = Endpoint { protocol: Protocol::Tcp, port: 80 };
+    let expected = Command::Wait { endpoint, wanted: PortState::Open, timeout: Duration::from_secs(60) };
+    assert_eq!(parse_words("wait 80").unwrap(), expected);
+    let expected = Command::Wait { endpoint, wanted: PortState::Free, timeout: Duration::from_secs(5) };
+    assert_eq!(parse_words("wait 80 --until free --timeout 5").unwrap(), expected);
 }

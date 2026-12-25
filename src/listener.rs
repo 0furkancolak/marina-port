@@ -73,6 +73,12 @@ impl Endpoint {
     }
 }
 
+impl fmt::Display for Endpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} port {}", self.protocol, self.port)
+    }
+}
+
 /// The process behind a listening socket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owner {

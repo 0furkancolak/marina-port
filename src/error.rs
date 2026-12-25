@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use nix::errno::Errno;
 
-use crate::listener::{Owner, Protocol};
+use crate::availability::PortState;
+use crate::listener::{Endpoint, Owner, Protocol};
 use crate::ports::Ports;
 
 const EXIT_FAILURE: u8 = 1;
@@ -31,6 +32,9 @@ pub enum Error {
     PortStillHeld { port: u16, owners: Vec<Owner> },
     TooManyPorts { held: usize, accepted: usize },
     PortsNotClosed(Vec<u16>),
+    WaitTimedOut { endpoint: Endpoint, wanted: PortState, after: Duration },
+    NoFreePort(u16),
+    BrowserFailed(String),
     NotATerminal,
 }
 
@@ -113,6 +117,13 @@ impl fmt::Display for Error {
                 let ports: Vec<_> = ports.iter().map(u16::to_string).collect();
                 write!(f, "not closed: {}", ports.join(", "))
             }
+            Error::WaitTimedOut { endpoint, wanted, after } => {
+                let seconds = after.as_secs();
+                let unit = if seconds == 1 { "second" } else { "seconds" };
+                write!(f, "{endpoint} was not {} within {seconds} {unit}", wanted.name())
+            }
+            Error::NoFreePort(first) => write!(f, "no free port from {first} on"),
+            Error::BrowserFailed(url) => write!(f, "could not open {url}, there may be no browser"),
             Error::NotATerminal => write!(f, "watch needs a terminal, use 'marina-port list' in scripts"),
         }
     }

@@ -1,7 +1,8 @@
-//! Situations a real `lsof` cannot be made to produce on demand. Linux only, because the macOS build
-//! does not look for `lsof` in `PATH`.
+//! Situations that the real programs cannot be made to produce on demand. Linux only, because the
+//! macOS build does not look for programs in `PATH`.
 
 use std::io::{BufRead, BufReader};
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, Output, Stdio};
@@ -15,12 +16,12 @@ use nix::unistd::Pid;
 use crate::support::{ListenerProcess, marina_port, stderr};
 use crate::watch::WatchSession;
 
-struct FakeLsof {
+struct FakeProgram {
     directory: PathBuf,
 }
 
-impl FakeLsof {
-    fn new(name: &str, script: &str) -> Self {
+impl FakeProgram {
+    fn new(program: &str, name: &str, script: &str) -> Self {
         let directory = env::temp_dir().join(format!("marina-port-{}-{name}", process::id()));
         fs::create_dir_all(&directory).unwrap();
         let source = directory.join("source");
@@ -28,9 +29,9 @@ impl FakeLsof {
         fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).unwrap();
         // Writing the program here could fail with "text file busy": a process that another test
         // starts at the same moment briefly inherits the open file. `cp` keeps it to itself.
-        let copied = Command::new("cp").arg(&source).arg(directory.join("lsof")).status().unwrap();
+        let copied = Command::new("cp").arg(&source).arg(directory.join(program)).status().unwrap();
         assert!(copied.success());
-        FakeLsof { directory }
+        FakeProgram { directory }
     }
 
     fn command(&self, args: &[&str]) -> Command {
@@ -45,10 +46,14 @@ impl FakeLsof {
     }
 }
 
-impl Drop for FakeLsof {
+impl Drop for FakeProgram {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.directory);
     }
+}
+
+fn fake_lsof(name: &str, script: &str) -> FakeProgram {
+    FakeProgram::new("lsof", name, script)
 }
 
 fn record(pid: u32, command: &str) -> String {
@@ -56,12 +61,12 @@ fn record(pid: u32, command: &str) -> String {
 }
 
 /// Prints `first` on the first call and `later` on every other one.
-fn changing_lsof(name: &str, first: &str, later: &str) -> FakeLsof {
+fn changing_lsof(name: &str, first: &str, later: &str) -> FakeProgram {
     let script = format!("if [ -e called ]; then printf '{later}'; else touch called; printf '{first}'; fi");
-    FakeLsof::new(name, &script)
+    fake_lsof(name, &script)
 }
 
-fn assert_kill_spares(listener: &mut ListenerProcess, lsof: &FakeLsof) {
+fn assert_kill_spares(listener: &mut ListenerProcess, lsof: &FakeProgram) {
     let output = lsof.run(&["kill", "4000", "--yes"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("changed in the meantime, no signal was sent"), "{}", stderr(&output));
@@ -95,7 +100,7 @@ fn closed_output_after_the_first_signal_does_not_spare_the_rest() {
             3) while [ ! -e closed ]; do sleep 0.05; done; printf '{both}';;
         esac"
     );
-    let lsof = FakeLsof::new("closed-output", &script);
+    let lsof = fake_lsof("closed-output", &script);
     let mut child = lsof.command(&["kill", "4000", "--yes"]).stdout(Stdio::piped()).spawn().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines().map(Result::unwrap);
     assert!(lines.any(|line| line.starts_with("Sent SIGTERM")));
@@ -120,7 +125,7 @@ fn process_that_took_over_the_port_never_gets_sigkill() {
         record(asked.pid(), "node"),
         record(successor.pid(), "node")
     );
-    let output = FakeLsof::new("successor", &script).run(&["kill", "4000", "--force", "--yes"]);
+    let output = fake_lsof("successor", &script).run(&["kill", "4000", "--force", "--yes"]);
     assert_eq!(output.status.code(), Some(1));
     let expected = format!("port 4000 is still held by node (PID {})", successor.pid());
     assert!(stderr(&output).contains(&expected), "{}", stderr(&output));
@@ -136,7 +141,7 @@ fn watch_spares_a_process_that_released_the_port_before_the_yes() {
         record(successor.pid(), "node"),
         record(shown.pid(), "node")
     );
-    let lsof = FakeLsof::new("watch-changed", &script);
+    let lsof = fake_lsof("watch-changed", &script);
     let mut session = WatchSession::start(&mut lsof.command(&["watch", "--interval", "1"]));
     session.wait_for_text(&shown.pid().to_string());
     session.press("\x1b[B");
@@ -156,14 +161,14 @@ fn watch_spares_a_process_that_released_the_port_before_the_yes() {
 
 #[test]
 fn malformed_output_is_reported() {
-    let output = FakeLsof::new("malformed", "echo pabc").run(&["list"]);
+    let output = fake_lsof("malformed", "echo pabc").run(&["list"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("unexpected lsof output: invalid PID \"abc\""), "{}", stderr(&output));
 }
 
 #[test]
 fn failure_is_reported_with_its_message() {
-    let output = FakeLsof::new("failure", "echo 'illegal option' >&2; exit 1").run(&["list"]);
+    let output = fake_lsof("failure", "echo 'illegal option' >&2; exit 1").run(&["list"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("lsof failed: illegal option"), "{}", stderr(&output));
 }
@@ -171,21 +176,21 @@ fn failure_is_reported_with_its_message() {
 #[test]
 fn output_cut_short_by_a_signal_is_not_trusted() {
     let script = format!("printf '{}'; kill -KILL $$", record(1234, "node"));
-    let output = FakeLsof::new("killed", &script).run(&["list"]);
+    let output = fake_lsof("killed", &script).run(&["list"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("lsof failed: signal: 9"), "{}", stderr(&output));
 }
 
 #[test]
 fn hanging_lsof_times_out() {
-    let output = FakeLsof::new("hanging", "exec sleep 60").run(&["list"]);
+    let output = fake_lsof("hanging", "exec sleep 60").run(&["list"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("did not finish within 5 seconds"), "{}", stderr(&output));
 }
 
 #[test]
 fn quitting_watch_ends_a_hanging_lsof() {
-    let lsof = FakeLsof::new("watch", "echo $$ > pid.new; mv pid.new pid; exec sleep 60");
+    let lsof = fake_lsof("watch", "echo $$ > pid.new; mv pid.new pid; exec sleep 60");
     let mut session = WatchSession::start(&mut lsof.command(&["watch"]));
     session.wait_for_text("scanning");
     let pid = wait_for_file(&lsof.directory.join("pid")).trim().parse().unwrap();
@@ -208,8 +213,36 @@ fn wait_for_file(path: &Path) -> String {
 
 #[test]
 fn missing_lsof_is_reported() {
-    let lsof = FakeLsof::new("missing", "");
+    let lsof = fake_lsof("missing", "");
     let output = lsof.command(&["list"]).env("PATH", "/nonexistent").output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("cannot run lsof"), "{}", stderr(&output));
+}
+
+#[test]
+fn open_hands_the_address_to_the_browser() {
+    let listener = ListenerProcess::start();
+    let browser = FakeProgram::new("xdg-open", "browser", "echo \"$@\" > opened");
+    let output = browser.run(&["open", &listener.port.to_string()]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let opened = fs::read_to_string(browser.directory.join("opened")).unwrap();
+    assert_eq!(opened, format!("http://localhost:{}/\n", listener.port));
+}
+
+#[test]
+fn open_reports_a_browser_that_fails() {
+    let listener = ListenerProcess::start();
+    let output =
+        FakeProgram::new("xdg-open", "no-browser", "exit 3").run(&["open", &listener.port.to_string()]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("could not open"), "{}", stderr(&output));
+}
+
+#[test]
+fn open_needs_a_listener() {
+    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let browser = FakeProgram::new("xdg-open", "unused-browser", "touch opened");
+    let output = browser.run(&["open", &port.to_string()]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!browser.directory.join("opened").exists());
 }

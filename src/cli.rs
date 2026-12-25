@@ -1,9 +1,10 @@
 use std::ffi::OsString;
 use std::time::Duration;
 
+use crate::availability::PortState;
 use crate::error::Error;
 use crate::kill::{Confirmation, Escalation};
-use crate::listener::{Protocol, Query};
+use crate::listener::{Endpoint, Protocol, Query};
 use crate::ports::Ports;
 use crate::table::Columns;
 use options::Options;
@@ -17,6 +18,8 @@ pub const HELP: &str = include_str!("cli/help.txt");
 const LIST_OPTIONS: &[&str] = &["--udp", "--process", "--exposed", "--wide", "--notes", "--group", "--json"];
 const WATCH_OPTIONS: &[&str] = &["--udp", "--process", "--exposed", "--wide", "--notes", "--interval"];
 const KILL_OPTIONS: &[&str] = &["--udp", "--force", "--yes", "-y"];
+const FREE_OPTIONS: &[&str] = &["--from"];
+const WAIT_OPTIONS: &[&str] = &["--udp", "--until", "--timeout"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -36,6 +39,9 @@ pub enum Command {
     List { query: Query, columns: Columns, grouping: Grouping, format: Format },
     Watch { query: Query, columns: Columns, interval: Duration },
     Kill { protocol: Protocol, ports: Ports, confirmation: Confirmation, escalation: Escalation },
+    Free { first_port: u16 },
+    Wait { endpoint: Endpoint, wanted: PortState, timeout: Duration },
+    Open { port: u16 },
     Help,
     Version,
 }
@@ -52,6 +58,9 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, Error> {
         "list" => parse_list(rest),
         "watch" => parse_watch(rest),
         "kill" => parse_kill(rest),
+        "free" => parse_free(rest),
+        "wait" => parse_wait(rest),
+        "open" => parse_open(rest),
         "--version" | "-V" => Ok(Command::Version),
         first if is_port_or_option(first) => parse_list(&args),
         unknown => Err(Error::Usage(format!("unknown command {unknown:?}"))),
@@ -85,4 +94,22 @@ fn parse_kill(args: &[String]) -> Result<Command, Error> {
     let ports = options.ports.ok_or_else(|| Error::Usage("kill needs a port".to_owned()))?;
     let (confirmation, escalation) = (options.confirmation, options.escalation);
     Ok(Command::Kill { protocol: options.protocol, ports, confirmation, escalation })
+}
+
+fn parse_free(args: &[String]) -> Result<Command, Error> {
+    let options = Options::parse(args, FREE_OPTIONS)?;
+    if options.ports.is_some() {
+        return Err(Error::Usage("free takes its first port from --from".to_owned()));
+    }
+    Ok(Command::Free { first_port: options.first_port })
+}
+
+fn parse_wait(args: &[String]) -> Result<Command, Error> {
+    let options = Options::parse(args, WAIT_OPTIONS)?;
+    let endpoint = Endpoint { protocol: options.protocol, port: options.single_port("wait")? };
+    Ok(Command::Wait { endpoint, wanted: options.wanted_state, timeout: options.timeout })
+}
+
+fn parse_open(args: &[String]) -> Result<Command, Error> {
+    Ok(Command::Open { port: Options::parse(args, &[])?.single_port("open")? })
 }

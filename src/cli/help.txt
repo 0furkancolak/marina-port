@@ -9,6 +9,12 @@ Usage:
       Refresh the list on screen (default: every 2 seconds)
   marina-port kill PORTS [--udp] [--force] [--yes]
       Send SIGTERM to the processes that hold PORTS, one port at a time
+  marina-port free [--from PORT]
+      Print the first free TCP port (default: from 3000 on)
+  marina-port wait PORT [--udp] [--until open|free] [--timeout SEC]
+      Wait until the port is open (default) or free, for scripts
+  marina-port open PORT
+      Open http://localhost:PORT in the browser
 
 PORTS is one port, a list or a range, such as 3000 or 80,443,3000-3010.
 
@@ -21,6 +27,9 @@ Options:
   --group         Show each process once, with all of its ports
   --json          Print one JSON array
   --interval SEC  Seconds between refreshes, from 1 to 3600
+  --from PORT     Where free starts to look
+  --until STATE   What to wait for, open or free
+  --timeout SEC   When wait gives up, from 1 to 86400 (default: 60)
   --force         If SIGTERM is not enough, ask again and send SIGKILL
   -y, --yes       Do not ask before sending a signal, SIGKILL with --force included
   -h, --help      Show this help

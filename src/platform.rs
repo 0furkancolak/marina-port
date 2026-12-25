@@ -7,8 +7,12 @@
 pub const LSOF: &str = "/usr/sbin/lsof";
 #[cfg(target_os = "macos")]
 pub const PS: &str = "/bin/ps";
+#[cfg(target_os = "macos")]
+pub const BROWSER_OPENER: &str = "/usr/bin/open";
 
 #[cfg(not(target_os = "macos"))]
 pub const LSOF: &str = "lsof";
 #[cfg(not(target_os = "macos"))]
 pub const PS: &str = "ps";
+#[cfg(not(target_os = "macos"))]
+pub const BROWSER_OPENER: &str = "xdg-open";
