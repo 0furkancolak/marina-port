@@ -3,6 +3,9 @@ name = "marina-port"
 version = "0.1.0"
 edition = "2024"
 description = "Shows which process holds a TCP port and closes it on request"
+license = "MIT"
+repository = "https://github.com/0furkancolak/marina-port"
+readme = "README.md"
 publish = false
 
 [dependencies]
