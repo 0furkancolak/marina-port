@@ -1,4 +1,5 @@
 mod availability;
+mod closed_terminal;
 mod completions;
 mod details;
 mod filters;

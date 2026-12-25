@@ -11,6 +11,8 @@ mod view;
 use std::io::{self, IsTerminal};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::thread;
 use std::time::Duration;
 
 use nix::sys::signal::Signal;
@@ -66,15 +68,34 @@ fn stop_on_signals() -> io::Result<Arc<AtomicBool>> {
     Ok(stop)
 }
 
+/// Reads in a thread of its own, because reading from a closed terminal never returns.
+/// The end of the program ends that thread.
+fn read_events() -> Receiver<io::Result<Event>> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        loop {
+            let event = event::read();
+            let has_failed = event.is_err();
+            if sender.send(event).is_err() || has_failed {
+                return;
+            }
+        }
+    });
+    receiver
+}
+
 impl Session {
     fn run_until_quit(&mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
+        let events = read_events();
         while !self.stop.load(Ordering::Relaxed) {
             self.collect_results();
             terminal.draw(|frame| self.view.draw(frame))?;
-            if !event::poll(INPUT_WAIT)? {
-                continue;
-            }
-            let Event::Key(key) = event::read()? else { continue };
+            let event = match events.recv_timeout(INPUT_WAIT) {
+                Ok(event) => event?,
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            };
+            let Event::Key(key) = event else { continue };
             let action = if is_ctrl_c(key) { Action::Quit } else { self.view.handle_key(key.code) };
             match action {
                 Action::None => {}
