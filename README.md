@@ -1,4 +1,8 @@
+<img src="assets/logo/logo.svg" alt="marina-port logosu: iskele babasına sarılmış halat" width="120">
+
 # marina-port
+
+[English](README.en.md)
 
 Portu tutan süreci gösterir ve kapatır.
 
@@ -7,17 +11,31 @@ Portu tutan süreci gösterir ve kapatır.
 - Bağlantıları ve süreç ayrıntılarını gösterir, boş port bulur, bir portun açılmasını bekler.
 - Onay aldıktan sonra portu tutan sürece SIGTERM, istenirse ayrı bir onayla SIGKILL gönderir.
 
+## Kurulum
+
+`lsof` ve `ps` gerekir. İkisi de macOS ile birlikte gelir. Linux'ta paket yöneticisinden kurulabilir (`lsof` ve `procps`).
+
+**Paketten:** [Releases](https://github.com/0furkancolak/marina-port/releases) sayfasından sisteminize uygun arşivi indirip açabilir, içindeki `marina-port` dosyasını `/usr/local/bin` gibi `PATH` içindeki bir klasöre kopyalayabilirsiniz. Dosyaların özetleri `SHA256SUMS` içindedir. macOS, Apple onayı olmayan bir paketi engellerse yalnızca bu programa şöyle izin verebilirsiniz:
+
+```sh
+xattr -d com.apple.quarantine marina-port
+```
+
+**Kaynaktan:** Rust 1.88 veya üstü gerekir.
+
+```sh
+git clone https://github.com/0furkancolak/marina-port
+cd marina-port
+cargo install --locked --path .
+```
+
 ## Çalıştırma
 
-Rust 1.88 veya üstü, `lsof` ve `ps` gerekir. İkisi de macOS ile birlikte gelir. Linux'ta paket yöneticisinden kurulabilir (`lsof` ve `procps`).
-
 ```console
-$ cargo install --locked --path .
-
 $ marina-port
-PORT   PID    PROCESS          ADDRESS
-42905  25328  environment-man  127.0.0.1
-44723  30247  python3          127.0.0.1
+PORT   PID    PROCESS  ADDRESS
+43723  32005  python3  127.0.0.1
+44723  30247  python3  127.0.0.1
 
 $ marina-port kill 44723
 PORT   PID    PROCESS  ADDRESS
@@ -145,3 +163,7 @@ Liste ekrana sığmazsa durum satırında hangi satırların göründüğü yaza
 - `watch` onaydan hemen sonra kapatılırsa sinyal yine gönderilir, ama sonucu ekranda görünmez.
 - `list` veya `kill` dışarıdan bir sinyalle kesilirse, o an takılmış bir `lsof` geride kalabilir. `watch` çıkarken `lsof` sürecini de kapatır.
 - `lsof` hatalarını sahte bir `lsof` ile deneyen testler yalnızca Linux'ta çalışır.
+
+## Lisans
+
+[MIT](LICENSE). Kullanılan kütüphanelerin lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Sürüm notları [CHANGELOG.md](CHANGELOG.md) dosyasındadır.

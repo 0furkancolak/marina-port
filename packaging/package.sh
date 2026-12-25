@@ -39,6 +39,9 @@ binary="${CARGO_TARGET_DIR:-target}/release/$name"
 rm -rf "dist/$folder"
 mkdir -p "dist/$folder"
 cp "$binary" LICENSE THIRD_PARTY_LICENSES.txt README.md README.en.md CHANGELOG.md "dist/$folder/"
+# The READMEs show it.
+mkdir -p "dist/$folder/assets/logo"
+cp assets/logo/logo.svg "dist/$folder/assets/logo/"
 
 if [ "$(uname)" = Darwin ]; then
     sign "dist/$folder/$name"
