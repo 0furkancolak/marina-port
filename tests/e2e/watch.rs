@@ -136,6 +136,14 @@ fn needs_a_terminal() {
     assert!(stderr(&output).contains("needs a terminal"), "{}", stderr(&output));
 }
 
+/// Part of the name of this test program, which is also the helpers'. Without it the ports of a busy
+/// machine would push the helpers off the screen.
+const ONLY_HELPERS: [&str; 2] = ["--process", "e2e"];
+
+fn watch_helpers() -> WatchSession {
+    WatchSession::start(marina_port(&["watch"]).args(ONLY_HELPERS))
+}
+
 const DOWN: &str = "\x1b[B";
 const ENTER: &str = "\r";
 
@@ -194,7 +202,7 @@ fn process_that_survives_sigterm_is_reported_on_the_screen() {
 fn filter_narrows_the_list_while_typing() {
     let (wanted, other) = (ListenerProcess::start(), ListenerProcess::start());
     let (wanted_port, other_port) = (wanted.port.to_string(), other.port.to_string());
-    let mut session = WatchSession::start(&mut marina_port(&["watch"]));
+    let mut session = watch_helpers();
     session.wait_until("both ports", |screen| screen.contains(&wanted_port) && screen.contains(&other_port));
 
     session.press("/");
@@ -248,7 +256,7 @@ fn closed_port_is_announced() {
 fn protocol_can_be_switched() {
     let (tcp, udp) = (ListenerProcess::start(), ListenerProcess::start_with_udp());
     let (tcp_pid, udp_pid) = (tcp.pid().to_string(), udp.pid().to_string());
-    let mut session = WatchSession::start(&mut marina_port(&["watch"]));
+    let mut session = watch_helpers();
     session.wait_for_text(&tcp_pid);
     session.press("u");
     session.wait_until("only UDP", |screen| screen.contains(&udp_pid) && !screen.contains(&tcp_pid));

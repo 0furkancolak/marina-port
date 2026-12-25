@@ -28,10 +28,13 @@ fn connections_show_both_ends() {
     let table = stdout(&output);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(table.starts_with("STATE"), "{table}");
-    // The filter accepts either end, so the client and the server side both appear.
-    assert_eq!(table.lines().filter(|line| line.starts_with("ESTABLISHED")).count(), 2, "{table}");
+    // The filter accepts either end, so the client and the server side both appear. Rows of other
+    // processes may appear, too: the port can be in use on another address, and on macOS a child
+    // that a parallel test starts can inherit a socket before it is marked close-on-exec.
+    let own_pid = process::id().to_string();
+    let is_own_row = |line: &&str| line.split_whitespace().take(2).eq(["ESTABLISHED", own_pid.as_str()]);
+    assert_eq!(table.lines().filter(is_own_row).count(), 2, "{table}");
     assert!(table.contains(&format!("127.0.0.1:{client_port}")), "{table}");
-    assert!(table.contains(&process::id().to_string()), "{table}");
 
     let json = stdout(&run(&["connections", &client_port.to_string(), "--json"]));
     let side = format!(
