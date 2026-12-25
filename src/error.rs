@@ -22,6 +22,7 @@ pub enum Error {
     LsofFailed(String),
     UnexpectedLsofOutput(String),
     NoListener { protocol: Protocol, ports: Ports },
+    PsFailed(String),
     UnknownAncestors,
     ProtectedOwner { owner: Owner, reason: Protection },
     NotConfirmed,
@@ -91,6 +92,7 @@ impl fmt::Display for Error {
                     ports.describe(*protocol)
                 )
             }
+            Error::PsFailed(status) => write!(f, "ps failed: {status}"),
             Error::UnknownAncestors => {
                 write!(f, "cannot tell which processes this program runs under, no signal was sent")
             }

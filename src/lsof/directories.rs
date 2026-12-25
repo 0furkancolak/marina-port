@@ -4,8 +4,9 @@ use std::collections::HashMap;
 
 use nix::unistd::Pid;
 
-use super::fields::{parse_pid, printable, split_line, unescape, unexpected};
+use super::fields::{parse_pid, split_line, unescape, unexpected};
 use crate::error::Error;
+use crate::text::printable;
 
 #[cfg(test)]
 mod tests;

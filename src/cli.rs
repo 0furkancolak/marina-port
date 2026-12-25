@@ -18,6 +18,8 @@ pub const HELP: &str = include_str!("cli/help.txt");
 const LIST_OPTIONS: &[&str] = &["--udp", "--process", "--exposed", "--wide", "--notes", "--group", "--json"];
 const WATCH_OPTIONS: &[&str] = &["--udp", "--process", "--exposed", "--wide", "--notes", "--interval"];
 const KILL_OPTIONS: &[&str] = &["--udp", "--force", "--yes", "-y"];
+const CONNECTIONS_OPTIONS: &[&str] = &["--udp", "--process", "--json"];
+const INFO_OPTIONS: &[&str] = &["--udp", "--json"];
 const FREE_OPTIONS: &[&str] = &["--from"];
 const WAIT_OPTIONS: &[&str] = &["--udp", "--until", "--timeout"];
 
@@ -39,6 +41,8 @@ pub enum Command {
     List { query: Query, columns: Columns, grouping: Grouping, format: Format },
     Watch { query: Query, columns: Columns, interval: Duration },
     Kill { protocol: Protocol, ports: Ports, confirmation: Confirmation, escalation: Escalation },
+    Connections { query: Query, format: Format },
+    Info { query: Query, format: Format },
     Free { first_port: u16 },
     Wait { endpoint: Endpoint, wanted: PortState, timeout: Duration },
     Open { port: u16 },
@@ -58,6 +62,8 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, Error> {
         "list" => parse_list(rest),
         "watch" => parse_watch(rest),
         "kill" => parse_kill(rest),
+        "connections" => parse_connections(rest),
+        "info" => parse_info(rest),
         "free" => parse_free(rest),
         "wait" => parse_wait(rest),
         "open" => parse_open(rest),
@@ -94,6 +100,19 @@ fn parse_kill(args: &[String]) -> Result<Command, Error> {
     let ports = options.ports.ok_or_else(|| Error::Usage("kill needs a port".to_owned()))?;
     let (confirmation, escalation) = (options.confirmation, options.escalation);
     Ok(Command::Kill { protocol: options.protocol, ports, confirmation, escalation })
+}
+
+fn parse_connections(args: &[String]) -> Result<Command, Error> {
+    let options = Options::parse(args, CONNECTIONS_OPTIONS)?;
+    Ok(Command::Connections { query: options.query(), format: options.format })
+}
+
+fn parse_info(args: &[String]) -> Result<Command, Error> {
+    let options = Options::parse(args, INFO_OPTIONS)?;
+    if options.ports.is_none() {
+        return Err(Error::Usage("info needs a port".to_owned()));
+    }
+    Ok(Command::Info { query: options.query(), format: options.format })
 }
 
 fn parse_free(args: &[String]) -> Result<Command, Error> {

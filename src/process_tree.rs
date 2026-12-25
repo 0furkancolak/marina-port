@@ -1,4 +1,4 @@
-//! Finds the processes this program runs under, such as the shell and the terminal.
+//! What `ps` tells about processes: which ones this program runs under, and facts to show.
 
 use std::collections::HashMap;
 use std::process::Command;
@@ -11,6 +11,7 @@ use crate::error::Error;
 use crate::platform::PS;
 use crate::process::{self, Limits};
 
+pub mod facts;
 #[cfg(test)]
 mod tests;
 

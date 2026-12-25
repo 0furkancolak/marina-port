@@ -53,11 +53,6 @@ fn decode_escape(text: &str) -> (u8, usize) {
     }
 }
 
-/// Process names are chosen by others, so they must not be able to send terminal control codes.
-pub fn printable(text: &str) -> String {
-    text.chars().map(|c| if c.is_control() { char::REPLACEMENT_CHARACTER } else { c }).collect()
-}
-
 pub fn unexpected(problem: &str, text: &str) -> Error {
     const MAX_QUOTED_CHARS: usize = 80;
     let quoted: String = text.chars().take(MAX_QUOTED_CHARS).collect();

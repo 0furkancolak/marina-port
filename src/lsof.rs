@@ -8,10 +8,12 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use crate::connections::Connection;
 use crate::error::Error;
 use crate::listener::{Listener, Protocol, Query, distinct_owners};
 use crate::platform::LSOF;
 use crate::process::{self, Limits, Output};
+use crate::text::printable;
 
 const LIMITS: Limits = Limits { timeout: Duration::from_secs(5), max_output_bytes: 4 * 1024 * 1024 };
 
@@ -43,9 +45,20 @@ pub fn scan_unless_stopped(query: &Query, stop: &AtomicBool) -> Result<Vec<Liste
         Protocol::Tcp => &["-iTCP", "-sTCP:LISTEN", SOCKET_FIELDS],
         Protocol::Udp => &["-iUDP", SOCKET_FIELDS],
     };
-    let mut listeners = sockets::parse(&run(selection, stop)?, query.protocol)?;
+    let mut listeners = sockets::parse_listeners(&run(selection, stop)?, query.protocol)?;
     listeners.retain(|listener| query.accepts(listener));
     Ok(listeners)
+}
+
+/// Sockets of the queried protocol that are connected to a remote end.
+pub fn scan_connections(query: &Query) -> Result<Vec<Connection>, Error> {
+    let selection: &[&str] = match query.protocol {
+        Protocol::Tcp => &["-iTCP", "-sTCP:^LISTEN", SOCKET_FIELDS],
+        Protocol::Udp => &["-iUDP", SOCKET_FIELDS],
+    };
+    let mut connections = sockets::parse_connections(&run(selection, &AtomicBool::new(false))?)?;
+    connections.retain(|connection| connection.matches(query));
+    Ok(connections)
 }
 
 /// Fills in the working directories. Those of other users stay unknown without `sudo`.
@@ -75,6 +88,6 @@ fn check_status(output: &Output) -> Result<(), Error> {
         return Ok(());
     }
     let message = String::from_utf8_lossy(&output.stderr);
-    let message = fields::printable(message.trim()).chars().take(MAX_MESSAGE_CHARS).collect::<String>();
+    let message = printable(message.trim()).chars().take(MAX_MESSAGE_CHARS).collect::<String>();
     Err(Error::LsofFailed(if message.is_empty() { output.status.to_string() } else { message }))
 }

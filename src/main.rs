@@ -1,8 +1,10 @@
 mod availability;
 mod browser;
 mod cli;
+mod connections;
 mod error;
 mod groups;
+mod info;
 mod json;
 mod kill;
 mod listener;
@@ -13,6 +15,7 @@ mod process;
 mod process_tree;
 mod service;
 mod table;
+mod text;
 mod watch;
 
 use std::io::{self, Write};
@@ -52,6 +55,8 @@ fn run(command: Command) -> Result<ExitCode, Error> {
             drop(stdout);
             watch::run(query, columns, interval)?;
         }
+        Command::Connections { query, format } => return list_connections(&query, format, &mut stdout),
+        Command::Info { query, format } => return show_info(&query, format, &mut stdout),
         Command::Free { first_port } => {
             writeln!(stdout, "{}", availability::find_free_port(first_port)?)?;
         }
@@ -88,6 +93,25 @@ fn list(
         (Grouping::ByProcess, Format::Json) => groups::print_json(out, &listeners, query, columns),
     })?;
     Ok(exit_code(query, listeners.len()))
+}
+
+fn list_connections(query: &Query, format: Format, out: &mut impl Write) -> Result<ExitCode, Error> {
+    let connections = lsof::scan_connections(query)?;
+    ignore_closed_reader(match format {
+        Format::Table => connections::print_table(out, &connections, query.protocol),
+        Format::Json => connections::print_json(out, &connections, query.protocol),
+    })?;
+    Ok(exit_code(query, connections.len()))
+}
+
+fn show_info(query: &Query, format: Format, out: &mut impl Write) -> Result<ExitCode, Error> {
+    let details = info::look_up(lsof::scan(query)?, query.protocol, &AtomicBool::new(false))?;
+    ignore_closed_reader(match format {
+        Format::Table if details.is_empty() => writeln!(out, "{}", table::empty_message(query)),
+        Format::Table => info::print_text(out, &details),
+        Format::Json => info::print_json(out, &details),
+    })?;
+    Ok(exit_code(query, details.len()))
 }
 
 fn exit_code(query: &Query, found: usize) -> ExitCode {

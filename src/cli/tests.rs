@@ -108,6 +108,10 @@ fn invalid_arguments_are_rejected() {
         "watch --force",
         "--unknown",
         "free 3000",
+        "info",
+        "info --udp",
+        "info 80 --wide",
+        "connections --exposed",
         "free --from 3000-3010",
         "free --from 0",
         "wait",
@@ -194,4 +198,14 @@ fn free_wait_and_open_have_defaults() {
     assert_eq!(parse_words("wait 80").unwrap(), expected);
     let expected = Command::Wait { endpoint, wanted: PortState::Free, timeout: Duration::from_secs(5) };
     assert_eq!(parse_words("wait 80 --until free --timeout 5").unwrap(), expected);
+}
+
+#[test]
+fn info_and_connections_take_a_query() {
+    let query = Query { ports: Some(Ports::single(53)), ..Query::all(Protocol::Udp) };
+    let expected = Command::Info { query, format: Format::Json };
+    assert_eq!(parse_words("info 53 --udp --json").unwrap(), expected);
+    let query = Query { process: Some("node".to_owned()), ..Query::all(Protocol::Tcp) };
+    let expected = Command::Connections { query, format: Format::Table };
+    assert_eq!(parse_words("connections --process node").unwrap(), expected);
 }

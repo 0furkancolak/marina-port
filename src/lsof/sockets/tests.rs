@@ -12,7 +12,7 @@ fn listener(port: u16, address: &str, pid: i32, command: &str) -> Listener {
 }
 
 fn parse_tcp(output: &str) -> Result<Vec<Listener>, Error> {
-    parse(output, Protocol::Tcp)
+    parse_listeners(output, Protocol::Tcp)
 }
 
 fn parse_command(command: &str) -> String {
@@ -112,5 +112,26 @@ fn user_belongs_to_its_process() {
 #[test]
 fn udp_sockets_connected_to_one_peer_are_skipped() {
     let output = "p5\ncdns\nf3\nn127.0.0.1:53\nTQR=0\nf4\nn127.0.0.1:46061->127.0.0.1:53\nf5\nn*:*\n";
-    assert_eq!(parse(output, Protocol::Udp).unwrap(), [listener(53, "127.0.0.1", 5, "dns")]);
+    assert_eq!(parse_listeners(output, Protocol::Udp).unwrap(), [listener(53, "127.0.0.1", 5, "dns")]);
+}
+
+#[test]
+fn connections_have_two_ends_and_a_state() {
+    let output = "p5\ncnode\nf3\nn[::1]:50000->[::1]:5432\nTST=ESTABLISHED\nTQR=0\nf4\nn*:80\nTST=LISTEN\n";
+    let peer = |port| Peer { port, address: "[::1]".to_owned() };
+    let expected = Connection {
+        local: peer(50000),
+        remote: peer(5432),
+        state: Some("ESTABLISHED".to_owned()),
+        owner: Owner { pid: Pid::from_raw(5), command: "node".to_owned() },
+    };
+    assert_eq!(parse_connections(output).unwrap(), [expected]);
+}
+
+#[test]
+fn malformed_connections_are_an_error() {
+    for name in ["a->b", "127.0.0.1:1->127.0.0.1", "127.0.0.1:x->127.0.0.1:1"] {
+        let output = format!("p5\ncnode\nf3\nn{name}\nTST=ESTABLISHED\n");
+        assert!(parse_connections(&output).is_err(), "{name:?}");
+    }
 }

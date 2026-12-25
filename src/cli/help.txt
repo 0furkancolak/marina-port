@@ -9,6 +9,10 @@ Usage:
       Refresh the list on screen (default: every 2 seconds)
   marina-port kill PORTS [--udp] [--force] [--yes]
       Send SIGTERM to the processes that hold PORTS, one port at a time
+  marina-port info PORTS [--udp] [--json]
+      Show everything known about the processes that hold PORTS
+  marina-port connections [PORTS] [--udp] [--process NAME] [--json]
+      List connections that have one of PORTS at either end
   marina-port free [--from PORT]
       Print the first free TCP port (default: from 3000 on)
   marina-port wait PORT [--udp] [--until open|free] [--timeout SEC]

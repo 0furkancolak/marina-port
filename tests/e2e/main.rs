@@ -1,4 +1,5 @@
 mod availability;
+mod details;
 mod filters;
 mod kill;
 mod list;
