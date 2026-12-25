@@ -1,5 +1,5 @@
-use std::fmt;
 use std::ops::RangeInclusive;
+use std::{fmt, iter};
 
 use crate::listener::Protocol;
 
@@ -14,7 +14,7 @@ pub struct Ports(Vec<RangeInclusive<u16>>);
 
 impl Ports {
     pub fn single(port: u16) -> Self {
-        Ports(vec![port..=port])
+        Ports(iter::once(port..=port).collect())
     }
 
     /// The error is a sentence for the user.
