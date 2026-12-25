@@ -1,0 +1,39 @@
+Shows which process holds a TCP or UDP port and closes it on request.
+
+Usage:
+  marina-port [list] [PORTS] [--udp] [--process NAME] [--exposed]
+              [--wide] [--notes] [--group] [--json]
+      List listening ports
+  marina-port watch [PORTS] [--udp] [--process NAME] [--exposed]
+              [--wide] [--notes] [--interval SEC]
+      Refresh the list on screen (default: every 2 seconds)
+  marina-port kill PORTS [--udp] [--force] [--yes]
+      Send SIGTERM to the processes that hold PORTS, one port at a time
+
+PORTS is one port, a list or a range, such as 3000 or 80,443,3000-3010.
+
+Options:
+  --udp           Look at UDP ports instead of TCP ports
+  --process NAME  Only processes whose name contains NAME, in any letter case
+  --exposed       Only listeners that other machines may reach
+  --wide          Add the user and the working directory of the process
+  --notes         Add what usually runs on the port, and mark exposed listeners
+  --group         Show each process once, with all of its ports
+  --json          Print one JSON array
+  --interval SEC  Seconds between refreshes, from 1 to 3600
+  --force         If SIGTERM is not enough, ask again and send SIGKILL
+  -y, --yes       Do not ask before sending a signal, SIGKILL with --force included
+  -h, --help      Show this help
+  -V, --version   Show the version
+
+Keys in watch:
+  Up, Down, Page Up, Page Down, Home, End  Move through the list
+  x                                        Close the selected process, after a yes
+  /                                        Filter the list, Esc clears the filter
+  q, Esc                                   Quit
+
+Exit codes:
+  0  Done
+  1  Failed or not confirmed
+  2  Wrong arguments
+  3  The query named ports, a process or --exposed, and nothing was found

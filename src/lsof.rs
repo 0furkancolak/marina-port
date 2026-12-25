@@ -33,18 +33,18 @@ const EXIT_NO_MATCH: i32 = 1;
 
 const MAX_MESSAGE_CHARS: usize = 300;
 
-pub fn scan(query: Query) -> Result<Vec<Listener>, Error> {
+pub fn scan(query: &Query) -> Result<Vec<Listener>, Error> {
     scan_unless_stopped(query, &AtomicBool::new(false))
 }
 
 /// Gives up and ends `lsof` as soon as `stop` becomes true.
-pub fn scan_unless_stopped(query: Query, stop: &AtomicBool) -> Result<Vec<Listener>, Error> {
+pub fn scan_unless_stopped(query: &Query, stop: &AtomicBool) -> Result<Vec<Listener>, Error> {
     let selection: &[&str] = match query.protocol {
         Protocol::Tcp => &["-iTCP", "-sTCP:LISTEN", SOCKET_FIELDS],
         Protocol::Udp => &["-iUDP", SOCKET_FIELDS],
     };
     let mut listeners = sockets::parse(&run(selection, stop)?, query.protocol)?;
-    listeners.retain(|listener| query.port.is_none_or(|port| listener.port == port));
+    listeners.retain(|listener| query.accepts(listener));
     Ok(listeners)
 }
 

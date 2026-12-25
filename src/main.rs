@@ -1,12 +1,15 @@
 mod cli;
 mod error;
+mod groups;
 mod json;
 mod kill;
 mod listener;
 mod lsof;
 mod platform;
+mod ports;
 mod process;
 mod process_tree;
+mod service;
 mod table;
 mod watch;
 
@@ -14,13 +17,13 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
-use cli::{Command, Format};
+use cli::{Command, Format, Grouping};
 use error::Error;
 use listener::Query;
-use table::Columns;
+use table::{Column, Columns};
 
-/// `list PORT` found no process, which a script can tell from a failure.
-const EXIT_PORT_FREE: u8 = 3;
+/// The query named something specific and nothing was found, which a script can tell from a failure.
+const EXIT_NOTHING_FOUND: u8 = 3;
 
 fn main() -> ExitCode {
     match cli::parse(std::env::args_os().skip(1)).and_then(run) {
@@ -40,29 +43,42 @@ fn run(command: Command) -> Result<ExitCode, Error> {
         Command::Version => {
             ignore_closed_reader(writeln!(stdout, "marina-port {}", env!("CARGO_PKG_VERSION")))?;
         }
-        Command::List { query, columns, format } => return list(query, columns, format, &mut stdout),
+        Command::List { query, columns, grouping, format } => {
+            return list(&query, &columns, grouping, format, &mut stdout);
+        }
         Command::Watch { query, columns, interval } => {
             drop(stdout);
             watch::run(query, columns, interval)?;
         }
-        Command::Kill { endpoint, confirmation, escalation } => {
-            kill::run(endpoint, confirmation, escalation, &mut io::stdin().lock(), &mut stdout)?;
+        Command::Kill { protocol, ports, confirmation, escalation } => {
+            kill::run(protocol, &ports, confirmation, escalation, &mut io::stdin().lock(), &mut stdout)?;
         }
     }
     Ok(ExitCode::SUCCESS)
 }
 
-fn list(query: Query, columns: Columns, format: Format, out: &mut impl Write) -> Result<ExitCode, Error> {
+fn list(
+    query: &Query,
+    columns: &Columns,
+    grouping: Grouping,
+    format: Format,
+    out: &mut impl Write,
+) -> Result<ExitCode, Error> {
     let mut listeners = lsof::scan(query)?;
-    if columns == Columns::Wide {
+    if columns.contains(Column::Directory) {
         lsof::add_directories(&mut listeners, &AtomicBool::new(false))?;
     }
-    ignore_closed_reader(match format {
-        Format::Table => table::print(out, &listeners, query, columns),
-        Format::Json => json::print(out, &listeners, query.protocol, columns),
+    ignore_closed_reader(match (grouping, format) {
+        (Grouping::ByListener, Format::Table) => table::print(out, &listeners, query, columns),
+        (Grouping::ByListener, Format::Json) => json::print(out, &listeners, query.protocol, columns),
+        (Grouping::ByProcess, Format::Table) => groups::print_table(out, &listeners, query, columns),
+        (Grouping::ByProcess, Format::Json) => groups::print_json(out, &listeners, query, columns),
     })?;
-    let port_is_free = query.port.is_some() && listeners.is_empty();
-    Ok(if port_is_free { ExitCode::from(EXIT_PORT_FREE) } else { ExitCode::SUCCESS })
+    Ok(exit_code(query, listeners.len()))
+}
+
+fn exit_code(query: &Query, found: usize) -> ExitCode {
+    if found == 0 && query.is_specific() { ExitCode::from(EXIT_NOTHING_FOUND) } else { ExitCode::SUCCESS }
 }
 
 /// Commands that only print have done their job once the reader has seen enough, as in

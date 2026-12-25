@@ -10,7 +10,7 @@ use ratatui::widgets::{Paragraph, Row, Table};
 use super::closer::CloseResult;
 use super::rows::Rows;
 use super::scanner::ScanResult;
-use crate::listener::{Listener, Query};
+use crate::listener::{Exposure, Listener, Query};
 use crate::table::{self, Columns};
 
 #[cfg(test)]
@@ -54,9 +54,9 @@ impl View {
     pub fn new(query: Query, columns: Columns, interval: Duration) -> Self {
         View {
             query,
+            rows: Rows::new(columns.clone()),
             columns,
             interval,
-            rows: Rows::new(columns),
             mode: Mode::Browse,
             last_success: None,
             problem: None,
@@ -157,10 +157,16 @@ impl View {
     }
 
     fn title(&self) -> String {
-        let scope = match self.query {
-            Query { protocol, port: Some(port) } => format!("{protocol} port {port}"),
-            Query { protocol, port: None } => format!("listening {protocol} ports"),
+        let mut scope = match &self.query.ports {
+            Some(ports) => ports.describe(self.query.protocol),
+            None => format!("listening {} ports", self.query.protocol),
         };
+        if let Some(process) = &self.query.process {
+            scope += &format!(", process {process:?}");
+        }
+        if self.query.exposure == Exposure::ExposedOnly {
+            scope += ", exposed only";
+        }
         let filter = match self.rows.filter() {
             "" => String::new(),
             filter => format!(", filter {filter:?}"),
@@ -189,7 +195,7 @@ impl View {
         if self.rows.are_all_hidden() {
             "No row matches the filter.".to_owned()
         } else if self.last_success.is_some() {
-            table::empty_message(self.query)
+            table::empty_message(&self.query)
         } else {
             String::new()
         }

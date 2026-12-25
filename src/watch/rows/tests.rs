@@ -13,6 +13,12 @@ fn listener(port: u16, pid: i32, command: &str) -> Listener {
     }
 }
 
+fn wide() -> Columns {
+    let mut columns = Columns::basic();
+    columns.add_wide();
+    columns
+}
+
 fn three_rows(columns: Columns) -> Rows {
     let mut rows = Rows::new(columns);
     rows.replace(vec![
@@ -37,7 +43,7 @@ fn filter_searches_every_shown_column_ignoring_case() {
         ("20", vec![4000]),
         ("nothing", vec![]),
     ] {
-        let mut rows = three_rows(Columns::Basic);
+        let mut rows = three_rows(Columns::basic());
         rows.set_filter(filter.to_owned());
         assert_eq!(matching_ports(&rows), expected, "{filter:?}");
     }
@@ -45,7 +51,7 @@ fn filter_searches_every_shown_column_ignoring_case() {
 
 #[test]
 fn hidden_columns_are_not_searched() {
-    for (columns, expected) in [(Columns::Basic, 0), (Columns::Wide, 3)] {
+    for (columns, expected) in [(Columns::basic(), 0), (wide(), 3)] {
         let mut rows = three_rows(columns);
         rows.set_filter("shop".to_owned());
         assert_eq!(rows.matching().len(), expected);
@@ -54,7 +60,7 @@ fn hidden_columns_are_not_searched() {
 
 #[test]
 fn selection_follows_its_process_when_rows_move() {
-    let mut rows = three_rows(Columns::Basic);
+    let mut rows = three_rows(Columns::basic());
     rows.navigate(KeyCode::Down);
     rows.navigate(KeyCode::Down);
     assert_eq!(rows.selected().unwrap().port, 4000);
@@ -69,7 +75,7 @@ fn selection_follows_its_process_when_rows_move() {
 
 #[test]
 fn nothing_is_selected_in_an_empty_or_untouched_list() {
-    let mut rows = three_rows(Columns::Basic);
+    let mut rows = three_rows(Columns::basic());
     assert_eq!(rows.selected(), None);
     rows.navigate(KeyCode::End);
     assert_eq!(rows.selected().unwrap().port, 5000);

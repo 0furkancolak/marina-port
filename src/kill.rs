@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::atomic::AtomicBool;
@@ -5,7 +6,8 @@ use std::sync::atomic::AtomicBool;
 use nix::sys::signal::Signal;
 
 use crate::error::{Error, join_owners};
-use crate::listener::{Endpoint, Owner, distinct_owners};
+use crate::listener::{Endpoint, Owner, Protocol, Query, distinct_owners};
+use crate::ports::Ports;
 use crate::table::Columns;
 use crate::{lsof, table};
 use signals::Outcome;
@@ -15,6 +17,9 @@ pub mod signals;
 mod tests;
 
 const MAX_ANSWER_BYTES: u64 = 64;
+
+/// A range typed too wide must not close half of the machine, least of all together with `--yes`.
+const MAX_PORTS_AT_ONCE: usize = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Confirmation {
@@ -29,20 +34,58 @@ pub enum Escalation {
     Sigkill,
 }
 
+/// Goes through the ports one by one, each with its own question and checks. A port that could not
+/// be closed does not stop the others.
 pub fn run(
+    protocol: Protocol,
+    ports: &Ports,
+    confirmation: Confirmation,
+    escalation: Escalation,
+    input: &mut impl BufRead,
+    out: &mut impl Write,
+) -> Result<(), Error> {
+    if let Some(port) = ports.as_single() {
+        return close_port(Endpoint { protocol, port }, confirmation, escalation, input, out);
+    }
+    let mut failed = Vec::new();
+    for port in held_ports(protocol, ports)? {
+        match close_port(Endpoint { protocol, port }, confirmation, escalation, input, out) {
+            Ok(()) => {}
+            // The process that was closed for an earlier port held this one, too.
+            Err(Error::NoListener { .. }) => report(out, format_args!("Port {port} is already free.")),
+            Err(error) => {
+                report(out, format_args!("Port {port}: {error}."));
+                failed.push(port);
+            }
+        }
+    }
+    if failed.is_empty() { Ok(()) } else { Err(Error::PortsNotClosed(failed)) }
+}
+
+fn held_ports(protocol: Protocol, ports: &Ports) -> Result<BTreeSet<u16>, Error> {
+    let query = Query { ports: Some(ports.clone()), ..Query::all(protocol) };
+    let held: BTreeSet<_> = lsof::scan(&query)?.iter().map(|listener| listener.port).collect();
+    match held.len() {
+        0 => Err(Error::NoListener { protocol, ports: ports.clone() }),
+        1..=MAX_PORTS_AT_ONCE => Ok(held),
+        count => Err(Error::TooManyPorts { held: count, accepted: MAX_PORTS_AT_ONCE }),
+    }
+}
+
+fn close_port(
     endpoint: Endpoint,
     confirmation: Confirmation,
     escalation: Escalation,
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<(), Error> {
-    let listeners = lsof::scan(endpoint.query())?;
+    let listeners = lsof::scan(&endpoint.query())?;
     let owners = distinct_owners(&listeners);
     if owners.is_empty() {
-        return Err(Error::NoListener(endpoint));
+        return Err(Error::NoListener { protocol: endpoint.protocol, ports: Ports::single(endpoint.port) });
     }
     signals::check_allowed(&owners)?;
-    table::print(out, &listeners, endpoint.query(), Columns::Basic).map_err(Error::CannotAsk)?;
+    table::print(out, &listeners, &endpoint.query(), &Columns::basic()).map_err(Error::CannotAsk)?;
     if !is_confirmed(confirmation, Signal::SIGTERM, &owners, input, out).map_err(Error::CannotAsk)? {
         return Err(Error::NotConfirmed);
     }

@@ -39,10 +39,10 @@ pub fn run(query: Query, columns: Columns, interval: Duration) -> Result<(), Err
     }
     let stop = stop_on_signals()?;
     let mut session = Session {
-        query,
-        view: View::new(query, columns, interval),
-        scanner: Scanner::start(query, columns, interval, Arc::clone(&stop)),
+        view: View::new(query.clone(), columns.clone(), interval),
+        scanner: Scanner::start(query.clone(), columns, interval, Arc::clone(&stop)),
         closer: Closer::new(Arc::clone(&stop)),
+        query,
         stop,
     };
     let result = ratatui::try_init().and_then(|mut terminal| session.run_until_quit(&mut terminal));

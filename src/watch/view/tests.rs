@@ -5,6 +5,7 @@ use ratatui::backend::TestBackend;
 use super::*;
 use crate::error::Error;
 use crate::listener::{Owner, Protocol};
+use crate::ports::Ports;
 
 const WIDTH: u16 = 80;
 
@@ -19,7 +20,8 @@ fn listener(port: u16) -> Listener {
 }
 
 fn new_view(port: Option<u16>) -> View {
-    View::new(Query { protocol: Protocol::Tcp, port }, Columns::Basic, Duration::from_secs(2))
+    let query = Query { ports: port.map(Ports::single), ..Query::all(Protocol::Tcp) };
+    View::new(query, Columns::basic(), Duration::from_secs(2))
 }
 
 fn screen(view: &mut View, height: u16) -> String {

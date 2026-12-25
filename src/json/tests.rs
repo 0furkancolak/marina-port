@@ -3,9 +3,15 @@ use nix::unistd::Pid;
 use super::*;
 use crate::listener::Owner;
 
+fn wide() -> Columns {
+    let mut columns = Columns::basic();
+    columns.add_wide();
+    columns
+}
+
 fn printed(listeners: &[Listener], columns: Columns) -> String {
     let mut out = Vec::new();
-    print(&mut out, listeners, Protocol::Udp, columns).unwrap();
+    print(&mut out, listeners, Protocol::Udp, &columns).unwrap();
     String::from_utf8(out).unwrap()
 }
 
@@ -26,12 +32,12 @@ fn basic_objects_leave_the_wide_columns_out() {
         r#"{"port":54,"protocol":"udp","pid":7,"process":"dns","address":"*"}]"#,
         "\n"
     );
-    assert_eq!(printed(&[listener(53), listener(54)], Columns::Basic), expected);
+    assert_eq!(printed(&[listener(53), listener(54)], Columns::basic()), expected);
 }
 
 #[test]
 fn unknown_wide_values_are_null() {
-    let text = printed(&[listener(53)], Columns::Wide);
+    let text = printed(&[listener(53)], wide());
     assert!(text.contains(r#""user":"me","directory":null"#), "{text}");
 }
 

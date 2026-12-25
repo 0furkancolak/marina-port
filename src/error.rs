@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use nix::errno::Errno;
 
-use crate::listener::{Endpoint, Owner};
+use crate::listener::{Owner, Protocol};
+use crate::ports::Ports;
 
 const EXIT_FAILURE: u8 = 1;
 const EXIT_USAGE: u8 = 2;
@@ -19,7 +20,7 @@ pub enum Error {
     Interrupted,
     LsofFailed(String),
     UnexpectedLsofOutput(String),
-    NoListener(Endpoint),
+    NoListener { protocol: Protocol, ports: Ports },
     UnknownAncestors,
     ProtectedOwner { owner: Owner, reason: Protection },
     NotConfirmed,
@@ -28,6 +29,8 @@ pub enum Error {
     PermissionDenied(Owner),
     SignalFailed { owner: Owner, errno: Errno },
     PortStillHeld { port: u16, owners: Vec<Owner> },
+    TooManyPorts { held: usize, accepted: usize },
+    PortsNotClosed(Vec<u16>),
     NotATerminal,
 }
 
@@ -77,8 +80,12 @@ impl fmt::Display for Error {
             Error::Interrupted => write!(f, "interrupted"),
             Error::LsofFailed(message) => write!(f, "lsof failed: {message}"),
             Error::UnexpectedLsofOutput(detail) => write!(f, "unexpected lsof output: {detail}"),
-            Error::NoListener(endpoint) => {
-                write!(f, "no visible process listens on {endpoint} (processes of other users may need sudo)")
+            Error::NoListener { protocol, ports } => {
+                write!(
+                    f,
+                    "no visible process listens on {} (processes of other users may need sudo)",
+                    ports.describe(*protocol)
+                )
             }
             Error::UnknownAncestors => {
                 write!(f, "cannot tell which processes this program runs under, no signal was sent")
@@ -95,6 +102,16 @@ impl fmt::Display for Error {
             Error::SignalFailed { owner, errno } => write!(f, "cannot signal {owner}: {}", errno.desc()),
             Error::PortStillHeld { port, owners } => {
                 write!(f, "port {port} is still held by {}", join_owners(owners))
+            }
+            Error::TooManyPorts { held, accepted } => {
+                write!(
+                    f,
+                    "{held} of these ports are held, kill accepts {accepted} at once, no signal was sent"
+                )
+            }
+            Error::PortsNotClosed(ports) => {
+                let ports: Vec<_> = ports.iter().map(u16::to_string).collect();
+                write!(f, "not closed: {}", ports.join(", "))
             }
             Error::NotATerminal => write!(f, "watch needs a terminal, use 'marina-port list' in scripts"),
         }

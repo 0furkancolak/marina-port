@@ -1,26 +1,39 @@
 use std::os::unix::ffi::OsStringExt;
 
 use super::*;
+use crate::listener::Exposure;
 
 fn parse_words(words: &str) -> Result<Command, Error> {
     parse(words.split_whitespace().map(OsString::from))
 }
 
+fn wide() -> Columns {
+    let mut columns = Columns::basic();
+    columns.add_wide();
+    columns
+}
+
 fn tcp(port: Option<u16>) -> Query {
-    Query { protocol: Protocol::Tcp, port }
+    Query { ports: port.map(Ports::single), ..Query::all(Protocol::Tcp) }
 }
 
 fn list(port: Option<u16>) -> Command {
-    Command::List { query: tcp(port), columns: Columns::Basic, format: Format::Table }
+    Command::List {
+        query: tcp(port),
+        columns: Columns::basic(),
+        grouping: Grouping::ByListener,
+        format: Format::Table,
+    }
 }
 
 fn watch(port: Option<u16>, interval: Duration) -> Command {
-    Command::Watch { query: tcp(port), columns: Columns::Basic, interval }
+    Command::Watch { query: tcp(port), columns: Columns::basic(), interval }
 }
 
 fn kill(confirmation: Confirmation) -> Command {
     Command::Kill {
-        endpoint: Endpoint { protocol: Protocol::Tcp, port: 80 },
+        protocol: Protocol::Tcp,
+        ports: Ports::single(80),
         confirmation,
         escalation: Escalation::Never,
     }
@@ -52,7 +65,7 @@ fn watch_accepts_options_in_any_order() {
 
 #[test]
 fn watch_has_a_default_interval() {
-    assert_eq!(parse_words("watch").unwrap(), watch(None, DEFAULT_INTERVAL));
+    assert_eq!(parse_words("watch").unwrap(), watch(None, Duration::from_secs(2)));
 }
 
 #[test]
@@ -94,6 +107,13 @@ fn invalid_arguments_are_rejected() {
         "list 80 --force",
         "watch --force",
         "--unknown",
+        "3000-2999",
+        "80,,81",
+        "--process",
+        "--process=",
+        "--notes --group",
+        "watch --group",
+        "kill 80 --process node",
         "watch --interval 0",
         "watch --interval=",
         "watch --interval=0",
@@ -115,21 +135,41 @@ fn non_utf8_argument_is_rejected() {
 
 #[test]
 fn list_options_work_with_or_without_the_command() {
-    let query = Query { protocol: Protocol::Udp, port: Some(53) };
-    let expected = Command::List { query, columns: Columns::Wide, format: Format::Json };
+    let query = Query { ports: Some(Ports::single(53)), ..Query::all(Protocol::Udp) };
+    let expected =
+        Command::List { query, columns: wide(), grouping: Grouping::ByListener, format: Format::Json };
     assert_eq!(parse_words("list 53 --udp --wide --json").unwrap(), expected);
     assert_eq!(parse_words("--json 53 --wide --udp").unwrap(), expected);
 }
 
 #[test]
 fn watch_and_kill_accept_udp() {
-    let query = Query { protocol: Protocol::Udp, port: None };
-    let watch = Command::Watch { query, columns: Columns::Wide, interval: DEFAULT_INTERVAL };
+    let query = Query::all(Protocol::Udp);
+    let watch = Command::Watch { query, columns: wide(), interval: Duration::from_secs(2) };
     assert_eq!(parse_words("watch --udp --wide").unwrap(), watch);
     let kill = Command::Kill {
-        endpoint: Endpoint { protocol: Protocol::Udp, port: 53 },
+        protocol: Protocol::Udp,
+        ports: Ports::single(53),
         confirmation: Confirmation::Ask,
         escalation: Escalation::Sigkill,
     };
     assert_eq!(parse_words("kill 53 --udp --force").unwrap(), kill);
+}
+
+#[test]
+fn query_options_are_combined() {
+    let query = Query {
+        protocol: Protocol::Tcp,
+        ports: Some(Ports::parse("80,3000-3010").unwrap()),
+        process: Some("node".to_owned()),
+        exposure: Exposure::ExposedOnly,
+    };
+    let command = parse_words("80,3000-3010 --process Node --exposed --group").unwrap();
+    let expected = Command::List {
+        query,
+        columns: Columns::basic(),
+        grouping: Grouping::ByProcess,
+        format: Format::Table,
+    };
+    assert_eq!(command, expected);
 }

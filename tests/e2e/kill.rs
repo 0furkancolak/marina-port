@@ -125,3 +125,25 @@ fn process_that_started_the_program_is_refused() {
     let text = stdout(&output);
     assert!(text.contains("refusing to signal") && text.contains("exit code 1"), "{text}");
 }
+
+#[test]
+fn several_ports_are_asked_about_one_by_one() {
+    let (a, b) = (ListenerProcess::start(), ListenerProcess::start());
+    let (mut spared, mut closed) = if a.port < b.port { (a, b) } else { (b, a) };
+    let ports = format!("{},{}", closed.port, spared.port);
+    let output = run_with_input(&mut marina_port(&["kill", &ports]), "n\ny\n");
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert_eq!(text.matches("Send SIGTERM to").count(), 2, "{text}");
+    assert!(stderr(&output).contains(&format!("not closed: {}", spared.port)), "{}", stderr(&output));
+    assert_eq!(closed.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert!(spared.is_running());
+}
+
+#[test]
+fn unused_range_is_reported() {
+    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let output = marina_port(&["kill", &format!("{port},{port}"), "--yes"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("no visible process"), "{}", stderr(&output));
+}

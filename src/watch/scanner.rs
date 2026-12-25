@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::error::Error;
 use crate::listener::{Listener, Query};
 use crate::lsof;
-use crate::table::Columns;
+use crate::table::{Column, Columns};
 
 pub type ScanResult = Result<Vec<Listener>, Error>;
 
@@ -58,16 +58,16 @@ fn scan_repeatedly(
     results: &Sender<ScanResult>,
 ) {
     while !stop.load(Ordering::Relaxed) {
-        if results.send(scan(query, columns, stop)).is_err() {
+        if results.send(scan(&query, &columns, stop)).is_err() {
             return;
         }
         thread::park_timeout(interval);
     }
 }
 
-fn scan(query: Query, columns: Columns, stop: &AtomicBool) -> ScanResult {
+fn scan(query: &Query, columns: &Columns, stop: &AtomicBool) -> ScanResult {
     let mut listeners = lsof::scan_unless_stopped(query, stop)?;
-    if columns == Columns::Wide {
+    if columns.contains(Column::Directory) {
         lsof::add_directories(&mut listeners, stop)?;
     }
     Ok(listeners)

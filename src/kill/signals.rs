@@ -52,7 +52,7 @@ fn protection(pid: Pid, own_pid: Pid, ancestors: &[Pid]) -> Option<Protection> {
 
 /// The user may have taken minutes to answer, and the PID may belong to another process by now.
 pub fn signal_if_still_owner(endpoint: Endpoint, owner: &Owner, signal: Signal) -> Result<Outcome, Error> {
-    let current_owners = distinct_owners(&lsof::scan(endpoint.query())?);
+    let current_owners = distinct_owners(&lsof::scan(&endpoint.query())?);
     if !current_owners.contains(owner) {
         return Ok(Outcome::NoLongerOwner);
     }
@@ -72,7 +72,7 @@ pub fn wait_for_release(
 ) -> Result<Vec<Owner>, Error> {
     let started = Instant::now();
     loop {
-        let owners = distinct_owners(&lsof::scan_unless_stopped(endpoint.query(), stop)?);
+        let owners = distinct_owners(&lsof::scan_unless_stopped(&endpoint.query(), stop)?);
         if is_released(&owners) || started.elapsed() >= RELEASE_TIMEOUT {
             return Ok(owners);
         }
