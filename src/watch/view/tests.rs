@@ -1,10 +1,12 @@
 use nix::unistd::Pid;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::style::Color;
 
 use super::*;
 use crate::error::Error;
-use crate::listener::{Owner, Protocol};
+use crate::info::Details;
+use crate::listener::Owner;
 use crate::ports::Ports;
 
 const WIDTH: u16 = 80;
@@ -283,4 +285,94 @@ fn close_result_stays_until_the_next_key() {
     view.show_close_result(Err(Error::OwnerChanged(3000)));
     assert!(screen(&mut view, SHORT_SCREEN).contains("no signal was sent"));
     assert!(!screen_after(&mut view, KeyCode::Down).contains("no signal was sent"));
+}
+
+fn still_held() -> Error {
+    Error::PortStillHeld { port: 3000, owners: vec![listener(3000).owner] }
+}
+
+#[test]
+fn sigkill_is_only_for_the_survivor() {
+    let mut view = view_with_selection();
+    let refusal = screen_after(&mut view, KeyCode::Char('X'));
+    assert!(refusal.contains("Close it with x first"), "{refusal}");
+    assert_eq!(view.handle_key(KeyCode::Char('y')), Action::None);
+
+    view.offer_force_close(listener(3000), &still_held());
+    assert_eq!(view.handle_key(KeyCode::Char('y')), Action::None);
+    let question = screen_after(&mut view, KeyCode::Char('X'));
+    assert!(question.contains("Send SIGKILL to node (PID 42), port 3000?"), "{question}");
+    assert_eq!(view.handle_key(KeyCode::Char('y')), Action::ForceClose(listener(3000)));
+
+    view.handle_key(KeyCode::Down);
+    let other_row = screen_after(&mut view, KeyCode::Char('X'));
+    assert!(other_row.contains("Close it with x first"), "{other_row}");
+}
+
+#[test]
+fn switching_the_protocol_starts_over() {
+    let mut view = view_with_selection();
+    view.offer_force_close(listener(3000), &still_held());
+    assert_eq!(view.handle_key(KeyCode::Char('u')), Action::SwitchProtocol(Protocol::Udp));
+    let waiting = screen(&mut view, SHORT_SCREEN);
+    assert!(waiting.contains("listening UDP ports") && waiting.contains("scanning..."), "{waiting}");
+    assert!(!waiting.contains("3000"), "{waiting}");
+
+    view.update(Ok(vec![listener(3000)]));
+    view.handle_key(KeyCode::Down);
+    view.handle_key(KeyCode::Char('X'));
+    assert_eq!(view.handle_key(KeyCode::Char('y')), Action::None);
+    assert_eq!(view.handle_key(KeyCode::Char('u')), Action::SwitchProtocol(Protocol::Tcp));
+}
+
+/// The colour of the first cell that shows `text`.
+fn colour_of(view: &mut View, text: &str) -> Color {
+    let mut terminal = Terminal::new(TestBackend::new(WIDTH, SHORT_SCREEN)).unwrap();
+    terminal.draw(|frame| view.draw(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let line_of = |y| (0..WIDTH).map(|x| buffer[(x, y)].symbol()).collect::<String>();
+    let (x, y) = (0..SHORT_SCREEN).find_map(|y| Some((line_of(y).find(text)?, y))).unwrap();
+    buffer[(x as u16, y)].fg
+}
+
+#[test]
+fn new_and_exposed_listeners_stand_out() {
+    let exposed = Listener { address: "0.0.0.0".to_owned(), ..listener(4000) };
+    let mut view = new_view(None);
+    view.update(Ok(vec![listener(3000), exposed.clone()]));
+    assert_eq!(colour_of(&mut view, "3000"), Color::Reset);
+    assert_eq!(colour_of(&mut view, "0.0.0.0"), Color::Yellow);
+    assert_eq!(colour_of(&mut view, "127.0.0.1"), Color::Reset);
+
+    view.update(Ok(vec![exposed, listener(5000)]));
+    assert_eq!(colour_of(&mut view, "5000"), Color::Green);
+    assert_eq!(colour_of(&mut view, "4000"), Color::Reset);
+    assert!(screen(&mut view, SHORT_SCREEN).contains("closed: 3000 node"));
+}
+
+#[test]
+fn panel_follows_the_selection() {
+    const TALL_SCREEN: u16 = 24;
+    let mut view = view_with_selection();
+    assert_eq!(view.wanted_details(), None);
+    view.handle_key(KeyCode::Char('i'));
+    assert_eq!(view.wanted_details(), Some(&listener(3000)));
+    assert!(screen(&mut view, TALL_SCREEN).contains("Looking it up..."));
+
+    let parent = Owner { pid: Pid::from_raw(7), command: "bash".to_owned() };
+    let details = Details {
+        protocol: Protocol::Tcp,
+        listener: listener(3000),
+        uptime: None,
+        memory_kib: None,
+        parent: Some(parent),
+    };
+    view.show_details(listener(3000), Ok(details));
+    let described = screen(&mut view, TALL_SCREEN);
+    assert!(described.contains("Parent       bash (PID 7)"), "{described}");
+    assert_eq!(view.wanted_details(), None);
+
+    view.handle_key(KeyCode::Down);
+    assert_eq!(view.wanted_details(), Some(&listener(3001)));
+    assert!(!screen(&mut view, TALL_SCREEN).contains("bash"));
 }

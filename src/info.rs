@@ -40,6 +40,13 @@ pub fn look_up(
     Ok(listeners.into_iter().map(|listener| describe(listener, protocol, &facts)).collect())
 }
 
+pub fn look_up_one(listener: Listener, protocol: Protocol, stop: &AtomicBool) -> Result<Details, Error> {
+    let mut listeners = [listener];
+    lsof::add_directories(&mut listeners, stop)?;
+    let [listener] = listeners;
+    Ok(describe(listener, protocol, &facts::all(stop)?))
+}
+
 /// A process that ended in the meantime has no facts any more.
 fn describe(listener: Listener, protocol: Protocol, facts: &HashMap<Pid, Facts>) -> Details {
     let own = facts.get(&listener.owner.pid);

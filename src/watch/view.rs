@@ -1,25 +1,30 @@
 use std::time::{Duration, Instant};
 
+use nix::sys::signal::Signal;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Style, Stylize};
 use ratatui::text::Line;
-use ratatui::widgets::{Paragraph, Row, Table};
+use ratatui::widgets::{Cell, Paragraph, Row, Table};
 
 use super::closer::CloseResult;
+use super::panel::{DetailsResult, Panel};
 use super::rows::Rows;
 use super::scanner::ScanResult;
-use crate::listener::{Exposure, Listener, Query};
-use crate::table::{self, Columns};
+use crate::error::Error;
+use crate::listener::{Exposure, Listener, Protocol, Query};
+use crate::table::{self, Column, Columns};
 
 #[cfg(test)]
 mod tests;
 
 const HEADER_ROWS: u16 = 1;
 const MAX_FILTER_CHARS: usize = 100;
-const KEY_HELP: &str = "q: quit   x: close   /: filter   Up/Down, PgUp/PgDn, Home/End: move";
+const KEY_HELP: &str = "q: quit  x: close  /: filter  i: info  s: sort  r: reverse  u: TCP/UDP  arrows: move";
 const NO_ROW_SELECTED: &str = "Select a row with Up or Down first.";
+const NOT_A_SURVIVOR: &str = "Close it with x first. X is for a process that survived that.";
+const FORCE_HINT: &str = "Press X for SIGKILL:";
 const CANCELLED: &str = "Cancelled, no signal was sent.";
 
 /// What the last key asks the caller to do.
@@ -29,6 +34,9 @@ pub enum Action {
     Quit,
     /// The user has confirmed that this process should be closed.
     Close(Listener),
+    /// The same with SIGKILL, for a process that survived SIGTERM.
+    ForceClose(Listener),
+    SwitchProtocol(Protocol),
 }
 
 /// What the next key means.
@@ -36,6 +44,7 @@ enum Mode {
     Browse,
     EditFilter,
     ConfirmClose(Listener),
+    ConfirmForceClose(Listener),
 }
 
 pub struct View {
@@ -46,6 +55,9 @@ pub struct View {
     mode: Mode,
     last_success: Option<Instant>,
     problem: Option<String>,
+    /// The process that SIGTERM did not end, the only one that may get SIGKILL.
+    survivor: Option<Listener>,
+    panel: Panel,
     /// Shown until the next key.
     notice: Option<Line<'static>>,
 }
@@ -60,6 +72,8 @@ impl View {
             mode: Mode::Browse,
             last_success: None,
             problem: None,
+            survivor: None,
+            panel: Panel::new(interval),
             notice: None,
         }
     }
@@ -83,6 +97,25 @@ impl View {
         });
     }
 
+    /// Only offers it. Asking right away could catch a `y` that was meant for something else.
+    pub fn offer_force_close(&mut self, survivor: Listener, error: &Error) {
+        self.show_notice(format!("{FORCE_HINT} {error}"));
+        self.survivor = Some(survivor);
+    }
+
+    pub fn protocol(&self) -> Protocol {
+        self.query.protocol
+    }
+
+    /// The listener whose details should be looked up now.
+    pub fn wanted_details(&self) -> Option<&Listener> {
+        self.rows.selected().filter(|listener| self.panel.needs(listener))
+    }
+
+    pub fn show_details(&mut self, listener: Listener, result: DetailsResult) {
+        self.panel.show(listener, result);
+    }
+
     pub fn show_notice(&mut self, message: impl Into<String>) {
         self.notice = Some(Line::from(message.into()));
     }
@@ -95,7 +128,8 @@ impl View {
                 self.edit_filter(key);
                 Action::None
             }
-            Mode::ConfirmClose(listener) => self.answer(key, listener),
+            Mode::ConfirmClose(listener) => self.answer(key, Action::Close(listener)),
+            Mode::ConfirmForceClose(listener) => self.answer(key, Action::ForceClose(listener)),
         }
     }
 
@@ -106,6 +140,11 @@ impl View {
             KeyCode::Esc => self.rows.set_filter(String::new()),
             KeyCode::Char('/') => self.mode = Mode::EditFilter,
             KeyCode::Char('x') => self.ask_to_close(),
+            KeyCode::Char('X') => self.ask_to_force_close(),
+            KeyCode::Char('i') => self.panel.toggle(),
+            KeyCode::Char('s') => self.rows.sort_by_next_column(),
+            KeyCode::Char('r') => self.rows.reverse(),
+            KeyCode::Char('u') => return self.switch_protocol(),
             _ => self.rows.navigate(key),
         }
         Action::None
@@ -118,12 +157,34 @@ impl View {
         }
     }
 
-    fn answer(&mut self, key: KeyCode, listener: Listener) -> Action {
+    fn ask_to_force_close(&mut self) {
+        let is_survivor = |listener: &&Listener| {
+            self.survivor.as_ref().is_some_and(|survivor| survivor.is_same_socket(listener))
+        };
+        match self.rows.selected().filter(is_survivor).cloned() {
+            Some(listener) => self.mode = Mode::ConfirmForceClose(listener),
+            None => self.show_notice(NOT_A_SURVIVOR),
+        }
+    }
+
+    fn answer(&mut self, key: KeyCode, confirmed: Action) -> Action {
         if matches!(key, KeyCode::Char('y' | 'Y')) {
-            return Action::Close(listener);
+            return confirmed;
         }
         self.show_notice(CANCELLED);
         Action::None
+    }
+
+    fn switch_protocol(&mut self) -> Action {
+        self.query.protocol = match self.query.protocol {
+            Protocol::Tcp => Protocol::Udp,
+            Protocol::Udp => Protocol::Tcp,
+        };
+        self.rows.clear();
+        self.last_success = None;
+        self.problem = None;
+        self.survivor = None;
+        Action::SwitchProtocol(self.query.protocol)
     }
 
     fn edit_filter(&mut self, key: KeyCode) {
@@ -143,15 +204,18 @@ impl View {
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
-        let [title, body, status, bottom] = Layout::vertical([
+        let panel_height = self.panel.height(frame.area().height);
+        let [title, body, panel, status, bottom] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Min(0),
+            Constraint::Length(panel_height),
             Constraint::Length(1),
             Constraint::Length(1),
         ])
         .areas(frame.area());
         frame.render_widget(Line::from(self.title()).bold(), title);
         self.draw_listeners(frame, body);
+        frame.render_widget(self.panel.content(self.rows.selected()), panel);
         frame.render_widget(self.status(), status);
         frame.render_widget(self.bottom_line(), bottom);
     }
@@ -167,11 +231,12 @@ impl View {
         if self.query.exposure == Exposure::ExposedOnly {
             scope += ", exposed only";
         }
+        let order = self.rows.describe_order().map(|order| format!(", {order}")).unwrap_or_default();
         let filter = match self.rows.filter() {
             "" => String::new(),
             filter => format!(", filter {filter:?}"),
         };
-        format!("marina-port: {scope}, every {} s{filter}", self.interval.as_secs())
+        format!("marina-port: {scope}, every {} s{order}{filter}", self.interval.as_secs())
     }
 
     fn draw_listeners(&mut self, frame: &mut Frame, area: Rect) {
@@ -181,14 +246,24 @@ impl View {
             return frame.render_widget(Paragraph::new(self.empty_message()), area);
         }
         let mut cells = vec![self.columns.headers()];
-        cells.extend(matching.into_iter().map(|listener| self.columns.cells(listener)));
+        cells.extend(matching.iter().map(|listener| self.columns.cells(listener)));
         let widths = table::column_widths(&cells).into_iter().map(|width| Constraint::Length(width as u16));
-        let headers = Row::new(cells.remove(0));
-        let table = Table::new(cells.into_iter().map(Row::new), widths)
-            .header(headers.bold())
+        let rows: Vec<_> = matching.into_iter().map(|listener| self.row(listener)).collect();
+        let table = Table::new(rows, widths)
+            .header(Row::new(self.columns.headers()).bold())
             .column_spacing(2)
             .row_highlight_style(Style::new().reversed());
         frame.render_stateful_widget(table, area, &mut self.rows.table_state);
+    }
+
+    /// New listeners are green, and the address of an exposed one is yellow.
+    fn row(&self, listener: &Listener) -> Row<'static> {
+        let cell = |column: Column| {
+            let cell = Cell::from(column.cell(listener));
+            if column == Column::Address && listener.is_exposed() { cell.yellow() } else { cell }
+        };
+        let row = Row::new(self.columns.iter().map(cell));
+        if self.rows.changes().is_new(listener, Instant::now()) { row.green() } else { row }
     }
 
     fn empty_message(&self) -> String {
@@ -203,10 +278,10 @@ impl View {
 
     fn status(&self) -> Line<'static> {
         let freshness = self.freshness();
-        match self.rows.visible_range() {
-            Some(range) => Line::from(format!("{range}, {freshness}")).style(freshness.style),
-            None => freshness,
-        }
+        let style = freshness.style;
+        let closed = self.rows.changes().describe_closed(Instant::now());
+        let parts = [self.rows.visible_range(), Some(freshness.to_string()), closed];
+        Line::from(parts.into_iter().flatten().collect::<Vec<_>>().join(", ")).style(style)
     }
 
     fn freshness(&self) -> Line<'static> {
@@ -221,14 +296,17 @@ impl View {
 
     fn bottom_line(&self) -> Line<'static> {
         match &self.mode {
-            Mode::ConfirmClose(listener) => {
-                let question = format!("Send SIGTERM to {}, port {}?", listener.owner, listener.port);
-                Line::from(format!("{question} y: yes, any other key: no")).yellow()
-            }
+            Mode::ConfirmClose(listener) => question(Signal::SIGTERM, listener),
+            Mode::ConfirmForceClose(listener) => question(Signal::SIGKILL, listener),
             Mode::EditFilter => {
                 Line::from(format!("Filter: {}_   Enter: keep   Esc: clear", self.rows.filter()))
             }
             Mode::Browse => self.notice.clone().unwrap_or_else(|| Line::from(KEY_HELP).dim()),
         }
     }
+}
+
+fn question(signal: Signal, listener: &Listener) -> Line<'static> {
+    let question = format!("Send {signal} to {}, port {}?", listener.owner, listener.port);
+    Line::from(format!("{question} y: yes, any other key: no")).yellow()
 }

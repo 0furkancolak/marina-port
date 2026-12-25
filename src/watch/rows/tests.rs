@@ -83,3 +83,36 @@ fn nothing_is_selected_in_an_empty_or_untouched_list() {
     assert_eq!(rows.selected(), None);
     assert!(rows.are_all_hidden());
 }
+
+#[test]
+fn rows_are_sorted_by_the_chosen_column() {
+    let mut rows = three_rows(Columns::basic());
+    rows.replace(vec![listener(3000, 200, "node"), listener(4000, 30, "Apache"), listener(5000, 100, "zsh")]);
+    rows.navigate(KeyCode::Down);
+    for (expected_order, expected_ports) in [
+        (Some("by PID"), [4000, 5000, 3000]),
+        (Some("by PROCESS"), [4000, 3000, 5000]),
+        (Some("by ADDRESS"), [3000, 4000, 5000]),
+        (None, [3000, 4000, 5000]),
+    ] {
+        rows.sort_by_next_column();
+        assert_eq!(rows.describe_order().as_deref(), expected_order);
+        assert_eq!(matching_ports(&rows), expected_ports);
+        assert_eq!(rows.selected().unwrap().port, 3000);
+    }
+    rows.reverse();
+    assert_eq!(rows.describe_order().as_deref(), Some("by PORT reversed"));
+    assert_eq!(matching_ports(&rows), [5000, 4000, 3000]);
+}
+
+#[test]
+fn only_later_scans_bring_news() {
+    let mut rows = three_rows(Columns::basic());
+    let now = Instant::now();
+    assert!(!rows.changes().is_new(&listener(3000, 10, "node"), now));
+    rows.replace(vec![listener(3000, 10, "node"), listener(80, 5, "nginx")]);
+    assert!(rows.changes().is_new(&listener(80, 5, "nginx"), Instant::now()));
+    rows.clear();
+    rows.replace(vec![listener(443, 5, "nginx")]);
+    assert!(!rows.changes().is_new(&listener(443, 5, "nginx"), Instant::now()));
+}

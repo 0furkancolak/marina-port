@@ -1,16 +1,30 @@
+use std::cmp::Ordering;
+use std::time::Instant;
+
 use ratatui::crossterm::event::KeyCode;
 use ratatui::widgets::TableState;
 
+use super::changes::Changes;
 use crate::listener::Listener;
-use crate::table::Columns;
+use crate::table::{Column, Columns};
 
 #[cfg(test)]
 mod tests;
 
+#[derive(Clone, Copy)]
+enum Direction {
+    Ascending,
+    Descending,
+}
+
 /// The listeners that pass the filter, which of them are on the screen, and which one is selected.
 pub struct Rows {
     columns: Columns,
-    listeners: Vec<Listener>,
+    /// `None` until the first scan, whose listeners are not news.
+    listeners: Option<Vec<Listener>>,
+    changes: Changes,
+    sort_column: Column,
+    direction: Direction,
     filter: String,
     pub table_state: TableState,
     /// How many rows fitted on the screen the last time it was drawn.
@@ -21,7 +35,10 @@ impl Rows {
     pub fn new(columns: Columns) -> Self {
         Rows {
             columns,
-            listeners: Vec::new(),
+            listeners: None,
+            changes: Changes::default(),
+            sort_column: Column::Port,
+            direction: Direction::Ascending,
             filter: String::new(),
             table_state: TableState::default(),
             page_rows: 0,
@@ -32,16 +49,70 @@ impl Rows {
         &self.filter
     }
 
-    /// Without a filter this is everything.
+    /// Forgets the listeners, but not how to filter and sort them.
+    pub fn clear(&mut self) {
+        self.listeners = None;
+        self.changes = Changes::default();
+        self.table_state = TableState::default();
+    }
+
+    /// In the chosen order. Without a filter this is everything.
     pub fn matching(&self) -> Vec<&Listener> {
         let filter = self.filter.to_lowercase();
         let matches = |cell: &String| cell.to_lowercase().contains(&filter);
-        self.listeners.iter().filter(|listener| self.columns.cells(listener).iter().any(matches)).collect()
+        let passes = |listener: &&Listener| self.columns.cells(listener).iter().any(matches);
+        let mut matching: Vec<_> = self.all().iter().filter(passes).collect();
+        matching.sort_by(|a, b| self.compare(a, b));
+        matching
+    }
+
+    fn all(&self) -> &[Listener] {
+        self.listeners.as_deref().unwrap_or_default()
+    }
+
+    fn compare(&self, a: &Listener, b: &Listener) -> Ordering {
+        let ascending = match self.sort_column {
+            Column::Port => a.port.cmp(&b.port),
+            Column::Pid => a.owner.pid.cmp(&b.owner.pid),
+            column => column.cell(a).to_lowercase().cmp(&column.cell(b).to_lowercase()),
+        };
+        match self.direction {
+            Direction::Ascending => ascending,
+            Direction::Descending => ascending.reverse(),
+        }
+    }
+
+    pub fn sort_by_next_column(&mut self) {
+        let next = self.columns.iter().skip_while(|&column| column != self.sort_column).nth(1);
+        self.change_keeping_selection(|rows| rows.sort_column = next.unwrap_or(Column::Port));
+    }
+
+    pub fn reverse(&mut self) {
+        self.change_keeping_selection(|rows| {
+            rows.direction = match rows.direction {
+                Direction::Ascending => Direction::Descending,
+                Direction::Descending => Direction::Ascending,
+            }
+        });
+    }
+
+    /// `None` for the usual order, which needs no explanation.
+    pub fn describe_order(&self) -> Option<String> {
+        let column = self.sort_column.header();
+        match (self.sort_column, self.direction) {
+            (Column::Port, Direction::Ascending) => None,
+            (_, Direction::Ascending) => Some(format!("by {column}")),
+            (_, Direction::Descending) => Some(format!("by {column} reversed")),
+        }
+    }
+
+    pub fn changes(&self) -> &Changes {
+        &self.changes
     }
 
     /// True when the filter, rather than the system, is why the list is empty.
     pub fn are_all_hidden(&self) -> bool {
-        !self.listeners.is_empty() && self.matching().is_empty()
+        !self.all().is_empty() && self.matching().is_empty()
     }
 
     pub fn selected(&self) -> Option<&Listener> {
@@ -52,7 +123,10 @@ impl Rows {
     }
 
     pub fn replace(&mut self, listeners: Vec<Listener>) {
-        self.change_keeping_selection(|rows| rows.listeners = listeners);
+        if let Some(before) = &self.listeners {
+            self.changes.record(before, &listeners, Instant::now());
+        }
+        self.change_keeping_selection(|rows| rows.listeners = Some(listeners));
     }
 
     pub fn set_filter(&mut self, filter: String) {
