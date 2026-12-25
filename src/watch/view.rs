@@ -21,7 +21,8 @@ mod tests;
 
 const HEADER_ROWS: u16 = 1;
 const MAX_FILTER_CHARS: usize = 100;
-const KEY_HELP: &str = "q: quit  x: close  /: filter  i: info  s: sort  r: reverse  u: TCP/UDP  arrows: move";
+const KEY_HELP: &str =
+    "q: quit  x: close  /: filter  i: info  s: sort  r: reverse  u: TCP/UDP  Up/Down: move";
 const NO_ROW_SELECTED: &str = "Select a row with Up or Down first.";
 const NOT_A_SURVIVOR: &str = "Close it with x first. X is for a process that survived that.";
 const FORCE_HINT: &str = "Press X for SIGKILL:";
