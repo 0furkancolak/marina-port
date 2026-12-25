@@ -50,7 +50,7 @@ marina-port open 3000                # open it in the browser
 
 ## Limits
 
-- **Not tried on macOS yet.** It was developed and tested on Linux. For macOS (Apple Silicon) only the compiler checks passed.
+- Tried on macOS 27.3, Apple M4, built from source. Not tried there: `sudo`, the ready-made package, opening a real browser with `open`, and fish completion. Not tried on an Intel Mac.
 - Processes of other users may be invisible without `sudo`, and their ports then look free.
 - `--exposed` looks only at the address. A firewall may still block the port.
 - A very short gap remains between the last check and the signal.

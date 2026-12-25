@@ -10,4 +10,4 @@
 - `info`, `connections`, `free`, `wait` ve `open` komutları.
 - bash, zsh ve fish için tamamlama betikleri.
 
-macOS'ta henüz denenmedi.
+macOS 27.3, Apple M4 üzerinde denendi. Denenmeyenler README'de "Sınırlar" başlığındadır.

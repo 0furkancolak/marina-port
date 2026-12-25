@@ -146,15 +146,15 @@ Liste ekrana sığmazsa durum satırında hangi satırların göründüğü yaza
 
 ## Sınırlar
 
-- **macOS'ta denenmedi.** Geliştirme Linux'ta yapıldı. macOS (Apple Silicon) hedefi için kod `cargo clippy` denetiminden geçti, ama orada bağlanıp çalıştırılmadı.
-- **macOS örneği gerçek bir kayıt değil.** `src/lsof/sockets/samples/macos.txt`, Apple'ın yayımladığı lsof 4.91 kaynağındaki biçime göre elle yazıldı. Bir Mac'te yukarıdaki `lsof` komutunun çıktısıyla değiştirilmesi iyi olur. Linux örneği gerçek çıktıdır.
-- **`open` ile gerçek bir tarayıcı açılması denenmedi.** Geliştirme ortamında masaüstü yok, testler sahte bir `xdg-open` kullanıyor.
-- **zsh ve fish tamamlaması Linux'ta elle denendi.** CI yalnızca bash davranışını sınar. macOS'taki bash 3.2 ile denenmedi.
+- **macOS'ta denenenler:** macOS 27.3, Apple M4 üzerinde kaynaktan derlenip denendi. TCP ve UDP listesi ile bağlantılar `lsof` çıktısıyla karşılaştırıldı. `kill` ve `watch` içindeki kapatma, yalnızca deneme için başlatılan süreçlerle sınandı. Program `sudo` ile, hazır paketten ve Intel işlemcili bir Mac'te denenmedi.
+- **`open` ile gerçek bir tarayıcı açılması denenmedi.** Testler Linux'ta sahte bir `xdg-open` kullanıyor.
+- **Kabuk tamamlaması:** bash (macOS'taki 3.2 dahil) ve zsh macOS'ta denendi. fish yalnızca Linux'ta denendi. CI yalnızca bash davranışını sınar.
+- macOS süreç adlarını 31 karakterde, `info` içindeki üst süreç adını 16 karakterde keser.
 - `--exposed` yalnızca dinlenen adrese bakar. Güvenlik duvarı portu yine de kapatıyor olabilir.
 - `--notes` port numarasından tahmin eder. Portta gerçekte ne çalıştığını `PROCESS` sütunu gösterir.
 - `free` bir portu ayırmaz. Yazdığı port kullanılmadan önce başkası tarafından alınabilir. Yalnızca TCP için çalışır.
 - `free` ve `wait`, başka bir kullanıcının yalnızca bir ağ adresinde dinlediği portu `sudo` olmadan fark etmeyebilir. UDP için `wait` yalnızca `lsof` sonucuna bakar.
-- Başka kullanıcıların süreçleri `sudo` olmadan görünmeyebilir. Bu durumda port boş gibi görünür.
+- Başka kullanıcıların süreçleri `sudo` olmadan görünmeyebilir. Bu durumda port boş gibi görünür. macOS'ta `launchd` ve bazı VPN programlarının portları böyledir.
 - Tek bir karşı uca bağlanmış UDP soketleri `list` çıktısına girmez, `connections --udp` ile görünür.
 - UDP'de dinleme durumu yoktur. Porta bağlı ve herkesten paket kabul eden her soket listelenir.
 - Son tarama ile sinyal arasında çok kısa bir aralık kalır. PID bu arada başka bir sürece geçerse bu fark edilmez.
