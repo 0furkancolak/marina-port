@@ -16,7 +16,8 @@ const PID_MARK: &str = "watch-pid=";
 /// Switches to the alternate screen. The text of the screen is no sign: this window has no size.
 const LIVE_SCREEN_STARTS: &str = "\x1b[?1049h";
 /// Printed before the live screen, so its process id can be read from the window.
-const ANNOUNCE_AND_WATCH: &str = concat!("echo watch-pid=$$; exec '", env!("CARGO_BIN_EXE_marina-port"), "' watch");
+const ANNOUNCE_AND_WATCH: &str =
+    concat!("echo watch-pid=$$; exec '", env!("CARGO_BIN_EXE_marina-port"), "' watch");
 
 fn open_window() -> Child {
     let mut window = Command::new("script");
