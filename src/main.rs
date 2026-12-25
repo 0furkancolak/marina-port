@@ -1,6 +1,7 @@
 mod availability;
 mod browser;
 mod cli;
+mod completions;
 mod connections;
 mod error;
 mod groups;
@@ -45,6 +46,9 @@ fn run(command: Command) -> Result<ExitCode, Error> {
     let mut stdout = io::stdout().lock();
     match command {
         Command::Help => ignore_closed_reader(stdout.write_all(cli::HELP.as_bytes()))?,
+        Command::Completions { shell } => {
+            ignore_closed_reader(stdout.write_all(shell.script().as_bytes()))?;
+        }
         Command::Version => {
             ignore_closed_reader(writeln!(stdout, "marina-port {}", env!("CARGO_PKG_VERSION")))?;
         }

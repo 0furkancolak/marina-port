@@ -209,3 +209,31 @@ fn info_and_connections_take_a_query() {
     let expected = Command::Connections { query, format: Format::Table };
     assert_eq!(parse_words("connections --process node").unwrap(), expected);
 }
+
+#[test]
+fn help_and_completions_know_every_command_and_option() {
+    let commands = ["list", "watch", "kill", "connections", "info", "free", "wait", "open", "completions"];
+    let options = [
+        LIST_OPTIONS,
+        WATCH_OPTIONS,
+        KILL_OPTIONS,
+        CONNECTIONS_OPTIONS,
+        INFO_OPTIONS,
+        FREE_OPTIONS,
+        WAIT_OPTIONS,
+    ]
+    .concat();
+    for text in [HELP, Shell::Bash.script(), Shell::Zsh.script()] {
+        let words: Vec<_> = text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').collect();
+        for name in commands.iter().chain(options.iter().filter(|option| option.starts_with("--"))) {
+            assert!(words.contains(name), "{name} is missing in {text}");
+        }
+    }
+    let fish = Shell::Fish.script();
+    for command in commands {
+        assert!(fish.contains(&format!("-a {command} ")), "{command} is missing in {fish}");
+    }
+    for option in options.iter().filter_map(|option| option.strip_prefix("--")) {
+        assert!(fish.contains(&format!("-l {option} ")), "{option} is missing in {fish}");
+    }
+}

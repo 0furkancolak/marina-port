@@ -19,6 +19,8 @@ Usage:
       Wait until the port is open (default) or free, for scripts
   marina-port open PORT
       Open http://localhost:PORT in the browser
+  marina-port completions bash|zsh|fish
+      Print a script that lets the shell complete commands and options
 
 PORTS is one port, a list or a range, such as 3000 or 80,443,3000-3010.
 
@@ -42,7 +44,11 @@ Options:
 Keys in watch:
   Up, Down, Page Up, Page Down, Home, End  Move through the list
   x                                        Close the selected process, after a yes
+  X                                        Send SIGKILL to a process that survived x, after another yes
   /                                        Filter the list, Esc clears the filter
+  i                                        Show or hide details of the selected process
+  s, r                                     Sort by the next column, reverse the order
+  u                                        Switch between TCP and UDP
   q, Esc                                   Quit
 
 Exit codes:

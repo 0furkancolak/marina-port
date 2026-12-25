@@ -2,6 +2,7 @@ use std::ffi::OsString;
 use std::time::Duration;
 
 use crate::availability::PortState;
+use crate::completions::Shell;
 use crate::error::Error;
 use crate::kill::{Confirmation, Escalation};
 use crate::listener::{Endpoint, Protocol, Query};
@@ -46,6 +47,7 @@ pub enum Command {
     Free { first_port: u16 },
     Wait { endpoint: Endpoint, wanted: PortState, timeout: Duration },
     Open { port: u16 },
+    Completions { shell: Shell },
     Help,
     Version,
 }
@@ -67,6 +69,7 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, Error> {
         "free" => parse_free(rest),
         "wait" => parse_wait(rest),
         "open" => parse_open(rest),
+        "completions" => parse_completions(rest),
         "--version" | "-V" => Ok(Command::Version),
         first if is_port_or_option(first) => parse_list(&args),
         unknown => Err(Error::Usage(format!("unknown command {unknown:?}"))),
@@ -131,4 +134,13 @@ fn parse_wait(args: &[String]) -> Result<Command, Error> {
 
 fn parse_open(args: &[String]) -> Result<Command, Error> {
     Ok(Command::Open { port: Options::parse(args, &[])?.single_port("open")? })
+}
+
+fn parse_completions(args: &[String]) -> Result<Command, Error> {
+    let shell = match args {
+        [name] => Shell::from_name(name),
+        _ => None,
+    };
+    let shell = shell.ok_or_else(|| Error::Usage("completions needs bash, zsh or fish".to_owned()))?;
+    Ok(Command::Completions { shell })
 }
