@@ -1,40 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="A mooring bollard with a rope around it">
-  <clipPath id="tile"><rect width="1024" height="1024" rx="220"/></clipPath>
-  <g clip-path="url(#tile)">
-    <rect width="1024" height="1024" fill="#0f4a5c"/>
-    <rect y="826" width="1024" height="198" fill="#0a3340"/>
-    <path d="M640 556 L1100 648" stroke="#f59a3c" stroke-width="80"/>
-    <rect x="362" y="260" width="300" height="560" fill="#f6f0e2"/>
-    <rect x="562" y="260" width="100" height="560" fill="#d9cfb8"/>
-    <rect x="252" y="172" width="520" height="150" rx="75" fill="#f6f0e2"/>
-    <path d="M662 172 h35 a75 75 0 0 1 0 150 h-35 z" fill="#d9cfb8"/>
-    <rect x="222" y="762" width="580" height="112" rx="40" fill="#f6f0e2"/>
-    <path d="M662 762 h100 a40 40 0 0 1 40 40 v32 a40 40 0 0 1 -40 40 h-100 z" fill="#d9cfb8"/>
-  </g>
-  <g fill="none" stroke="#f59a3c" stroke-width="80" stroke-linecap="round">
-    <path d="M330 424 Q512 480 694 424"/>
-    <path d="M330 528 Q512 584 694 528"/>
-    <path d="M330 632 Q512 688 694 632"/>
-  </g>
-  <g clip-path="url(#tile)" fill="none" stroke="#b9591a" stroke-width="12" stroke-linecap="round">
-    <path d="M377 466 L405 414"/>
-    <path d="M437 475 L465 423"/>
-    <path d="M498 478 L526 426"/>
-    <path d="M559 475 L587 423"/>
-    <path d="M619 466 L647 414"/>
-    <path d="M377 570 L405 518"/>
-    <path d="M437 579 L465 527"/>
-    <path d="M498 582 L526 530"/>
-    <path d="M559 579 L587 527"/>
-    <path d="M619 570 L647 518"/>
-    <path d="M377 674 L405 622"/>
-    <path d="M437 683 L465 631"/>
-    <path d="M498 686 L526 634"/>
-    <path d="M559 683 L587 631"/>
-    <path d="M619 674 L647 622"/>
-    <path d="M776 612 L804 560"/>
-    <path d="M838 624 L866 572"/>
-    <path d="M900 637 L928 585"/>
-    <path d="M962 649 L990 597"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <metadata>The "plug" symbol is from Lucide (https://lucide.dev).
+
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</metadata>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#171717"/>
+  <g transform="translate(296 296) scale(18)" fill="none" stroke="#fff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 22v-5" />
+    <path d="M15 8V2" />
+    <path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z" />
+    <path d="M9 8V2" />
   </g>
 </svg>
