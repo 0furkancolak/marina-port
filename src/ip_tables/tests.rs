@@ -78,18 +78,14 @@ fn unknown_state_is_shown_as_its_number() {
 }
 
 #[test]
-fn diagnosis() {
-    let _own = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    for protocol in [Protocol::Tcp, Protocol::Udp] {
-        for socket in sockets_of(protocol).unwrap() {
-            let started = os::start_of(socket.pid);
-            let difference = started.map(|started| (socket.opened - started) / os::TICKS_PER_MILLISECOND);
-            println!(
-                "{protocol} {:?} {:?} {} {started:?} {difference:?}",
-                socket.pid, socket.state, socket.opened
-            );
-        }
+fn process_with_two_sockets_is_recognized() {
+    let own_sockets = [(); 2].map(|()| std::net::TcpListener::bind("127.0.0.1:0").unwrap());
+    let ports = own_sockets.map(|socket| (socket.local_addr().unwrap().port(), socket));
+    let listeners = listeners(Protocol::Tcp, &AtomicBool::new(false)).unwrap();
+    for (port, _socket) in &ports {
+        let listener = listeners.iter().find(|listener| listener.port == *port).unwrap();
+        assert_eq!(listener.owner.pid, os::getpid());
+        assert!(!listener.owner.has_ended(), "{listener:?}");
+        assert!(listener.user.is_some(), "{listener:?}");
     }
-    println!("own {}", os::getpid());
-    panic!("show the times");
 }

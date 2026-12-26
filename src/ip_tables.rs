@@ -1,6 +1,6 @@
 //! Asks Windows for its tables of sockets, which name the process behind each one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -123,9 +123,10 @@ fn check_stop(stop: &AtomicBool) -> Result<(), Error> {
 }
 
 fn holders_of(sockets: &[Socket]) -> HashMap<Pid, Holder> {
-    let pids: Vec<_> = sockets.iter().map(|socket| socket.pid).collect();
+    // Without duplicates, because `sysinfo` forgets a process that it is asked for twice.
+    let pids: HashSet<_> = sockets.iter().map(|socket| socket.pid).collect();
     let to_holder = |(pid, name)| (pid, Holder { name, started: os::start_of(pid) });
-    processes::names(&pids).into_iter().map(to_holder).collect()
+    processes::names(&pids.into_iter().collect::<Vec<_>>()).into_iter().map(to_holder).collect()
 }
 
 /// A socket outlives its process if another process has inherited it. Windows may then give the PID
