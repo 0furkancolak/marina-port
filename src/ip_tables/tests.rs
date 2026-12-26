@@ -76,3 +76,20 @@ fn unknown_state_is_shown_as_its_number() {
     assert_eq!(state_name(5), "ESTABLISHED");
     assert_eq!(state_name(99), "99");
 }
+
+#[test]
+fn diagnosis() {
+    let _own = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    for protocol in [Protocol::Tcp, Protocol::Udp] {
+        for socket in sockets_of(protocol).unwrap() {
+            let started = os::start_of(socket.pid);
+            let difference = started.map(|started| (socket.opened - started) / os::TICKS_PER_MILLISECOND);
+            println!(
+                "{protocol} {:?} {:?} {} {started:?} {difference:?}",
+                socket.pid, socket.state, socket.opened
+            );
+        }
+    }
+    println!("own {}", os::getpid());
+    panic!("show the times");
+}
