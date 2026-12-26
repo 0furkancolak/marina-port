@@ -3,13 +3,12 @@ use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::atomic::AtomicBool;
 
-use nix::sys::signal::Signal;
-
 use crate::error::{Error, join_owners};
 use crate::listener::{Endpoint, Owner, Protocol, Query, distinct_owners};
+use crate::os::{self, FIRST_SIGNAL, STRONGEST_SIGNAL, Signal};
 use crate::ports::Ports;
 use crate::table::Columns;
-use crate::{lsof, table};
+use crate::{sockets, table};
 use signals::Outcome;
 
 pub mod signals;
@@ -27,7 +26,8 @@ pub enum Confirmation {
     AlreadyGiven,
 }
 
-/// What to do with a process that survives SIGTERM.
+/// What to do with a process that survives SIGTERM. Windows has nothing stronger than its first
+/// signal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Escalation {
     Never,
@@ -64,7 +64,7 @@ pub fn run(
 
 fn held_ports(protocol: Protocol, ports: &Ports) -> Result<BTreeSet<u16>, Error> {
     let query = Query { ports: Some(ports.clone()), ..Query::all(protocol) };
-    let held: BTreeSet<_> = lsof::scan(&query)?.iter().map(|listener| listener.port).collect();
+    let held: BTreeSet<_> = sockets::scan(&query)?.iter().map(|listener| listener.port).collect();
     match held.len() {
         0 => Err(Error::NoListener { protocol, ports: ports.clone() }),
         1..=MAX_PORTS_AT_ONCE => Ok(held),
@@ -79,28 +79,28 @@ fn close_port(
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<(), Error> {
-    let listeners = lsof::scan(&endpoint.query())?;
+    let listeners = sockets::scan(&endpoint.query())?;
     let owners = distinct_owners(&listeners);
     if owners.is_empty() {
         return Err(Error::NoListener { protocol: endpoint.protocol, ports: Ports::single(endpoint.port) });
     }
     signals::check_allowed(&owners)?;
     table::print(out, &listeners, &endpoint.query(), &Columns::basic()).map_err(Error::CannotAsk)?;
-    if !is_confirmed(confirmation, Signal::SIGTERM, &owners, input, out).map_err(Error::CannotAsk)? {
+    if !is_confirmed(confirmation, FIRST_SIGNAL, &owners, input, out).map_err(Error::CannotAsk)? {
         return Err(Error::NotConfirmed);
     }
 
-    let signalled = signal_all(endpoint, &owners, Signal::SIGTERM, out)?;
+    let signalled = signal_all(endpoint, &owners, FIRST_SIGNAL, out)?;
     if signalled.is_empty() {
         return Err(Error::OwnerChanged(endpoint.port));
     }
     let mut remaining = wait_until_free(endpoint)?;
 
-    if escalation == Escalation::Sigkill {
+    if escalation == Escalation::Sigkill && STRONGEST_SIGNAL != FIRST_SIGNAL {
         // A process that took the port over in the meantime was never part of the question.
         let survivors: Vec<_> = remaining.iter().filter(|owner| signalled.contains(owner)).cloned().collect();
         if !survivors.is_empty() && confirm_sigkill(confirmation, &survivors, input, out) {
-            signal_all(endpoint, &survivors, Signal::SIGKILL, out)?;
+            signal_all(endpoint, &survivors, STRONGEST_SIGNAL, out)?;
             remaining = wait_until_free(endpoint)?;
         }
     }
@@ -124,7 +124,7 @@ fn confirm_sigkill(
     out: &mut impl Write,
 ) -> bool {
     report(out, format_args!("SIGTERM was not enough. SIGKILL gives no chance to save anything."));
-    is_confirmed(confirmation, Signal::SIGKILL, survivors, input, out).unwrap_or(false)
+    is_confirmed(confirmation, STRONGEST_SIGNAL, survivors, input, out).unwrap_or(false)
 }
 
 fn is_confirmed(
@@ -142,7 +142,7 @@ fn is_confirmed(
 
 /// Anything but a clear yes, including the end of the input, counts as no.
 fn ask(signal: Signal, owners: &[Owner], input: &mut impl BufRead, out: &mut impl Write) -> io::Result<bool> {
-    write!(out, "Send {signal} to {}? [y/N] ", join_owners(owners))?;
+    write!(out, "{} {}? [y/N] ", os::request(signal), join_owners(owners))?;
     out.flush()?;
     let mut answer = Vec::new();
     input.take(MAX_ANSWER_BYTES).read_until(b'\n', &mut answer)?;
@@ -162,7 +162,7 @@ fn signal_all(
         match signals::signal_if_still_owner(endpoint, owner, signal)? {
             Outcome::Signalled => {
                 signalled.push(owner.clone());
-                report(out, format_args!("Sent {signal} to {owner}."));
+                report(out, format_args!("{} {owner}.", os::report(signal)));
             }
             Outcome::NoLongerOwner => {
                 report(out, format_args!("Skipped {owner}, it no longer holds port {}.", endpoint.port));

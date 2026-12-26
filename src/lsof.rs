@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use crate::connections::Connection;
 use crate::error::Error;
-use crate::listener::{Listener, Protocol, Query, distinct_owners};
+use crate::listener::{Listener, Protocol, distinct_owners};
 use crate::platform::LSOF;
 use crate::process::{self, Limits, Output};
 use crate::text::printable;
@@ -35,30 +35,21 @@ const EXIT_NO_MATCH: i32 = 1;
 
 const MAX_MESSAGE_CHARS: usize = 300;
 
-pub fn scan(query: &Query) -> Result<Vec<Listener>, Error> {
-    scan_unless_stopped(query, &AtomicBool::new(false))
-}
-
-/// Gives up and ends `lsof` as soon as `stop` becomes true.
-pub fn scan_unless_stopped(query: &Query, stop: &AtomicBool) -> Result<Vec<Listener>, Error> {
-    let selection: &[&str] = match query.protocol {
+/// Ends `lsof` as soon as `stop` becomes true.
+pub fn listeners(protocol: Protocol, stop: &AtomicBool) -> Result<Vec<Listener>, Error> {
+    let selection: &[&str] = match protocol {
         Protocol::Tcp => &["-iTCP", "-sTCP:LISTEN", SOCKET_FIELDS],
         Protocol::Udp => &["-iUDP", SOCKET_FIELDS],
     };
-    let mut listeners = sockets::parse_listeners(&run(selection, stop)?, query.protocol)?;
-    listeners.retain(|listener| query.accepts(listener));
-    Ok(listeners)
+    sockets::parse_listeners(&run(selection, stop)?, protocol)
 }
 
-/// Sockets of the queried protocol that are connected to a remote end.
-pub fn scan_connections(query: &Query) -> Result<Vec<Connection>, Error> {
-    let selection: &[&str] = match query.protocol {
+pub fn connections(protocol: Protocol) -> Result<Vec<Connection>, Error> {
+    let selection: &[&str] = match protocol {
         Protocol::Tcp => &["-iTCP", "-sTCP:^LISTEN", SOCKET_FIELDS],
         Protocol::Udp => &["-iUDP", SOCKET_FIELDS],
     };
-    let mut connections = sockets::parse_connections(&run(selection, &AtomicBool::new(false))?)?;
-    connections.retain(|connection| connection.matches(query));
-    Ok(connections)
+    sockets::parse_connections(&run(selection, &AtomicBool::new(false))?)
 }
 
 /// Fills in the working directories. Those of other users stay unknown without `sudo`.

@@ -12,7 +12,7 @@ use nix::sys::termios::{LocalFlags, tcgetattr};
 use nix::unistd::Pid;
 
 use crate::screen::Screen;
-use crate::support::{ListenerProcess, marina_port, stderr};
+use crate::support::{END_BY_CLOSE, ListenerProcess, marina_port, stderr};
 
 const WINDOW: Winsize = Winsize { ws_row: 24, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -161,7 +161,7 @@ fn selected_process_is_closed_after_a_yes() {
     assert!(listener.is_running());
     session.press("y");
     session.wait_for_text("released port");
-    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert_eq!(listener.wait_for_end(), END_BY_CLOSE);
     session.wait_for_text("No visible process listens");
 
     session.press("q");
@@ -238,7 +238,7 @@ fn survivor_can_be_killed_after_a_separate_yes() {
     session.wait_for_text("Send SIGKILL to");
     session.press("y");
     session.wait_for_text("released port");
-    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGKILL as i32));
+    assert_eq!(listener.wait_for_end(), Some(Signal::SIGKILL as i32));
 }
 
 #[test]

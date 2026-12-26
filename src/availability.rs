@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use crate::error::Error;
 use crate::listener::{Endpoint, Protocol, Query};
-use crate::lsof;
+use crate::sockets;
 
 const LOOPBACK: [IpAddr; 2] = [IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)];
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(200);
@@ -30,7 +30,7 @@ impl PortState {
 }
 
 pub fn state(endpoint: Endpoint) -> Result<PortState, Error> {
-    let has_visible_listener = !lsof::scan(&endpoint.query())?.is_empty();
+    let has_visible_listener = !sockets::scan(&endpoint.query())?.is_empty();
     let is_open =
         has_visible_listener || (endpoint.protocol == Protocol::Tcp && accepts_connections(endpoint.port));
     Ok(if is_open { PortState::Open } else { PortState::Free })
@@ -49,7 +49,7 @@ pub fn wait_until(endpoint: Endpoint, wanted: PortState, timeout: Duration) -> R
 
 /// The first TCP port from `first` on that a program of this user could listen on.
 pub fn find_free_port(first: u16) -> Result<u16, Error> {
-    let listeners = lsof::scan(&Query::all(Protocol::Tcp))?;
+    let listeners = sockets::scan(&Query::all(Protocol::Tcp))?;
     let held: BTreeSet<_> = listeners.iter().map(|listener| listener.port).collect();
     (first..=u16::MAX)
         .find(|port| !held.contains(port) && can_be_bound(*port) && !accepts_connections(*port))

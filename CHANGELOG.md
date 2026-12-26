@@ -1,5 +1,11 @@
 # Değişiklikler
 
+## 0.1.1
+
+- Mac paketi Intel işlemcili Mac'lerde de çalışır.
+- Windows (x86_64) paketi. Portlar ve süreçler doğrudan Windows'tan okunur. Windows'ta sinyal olmadığı için `kill` süreci onaydan sonra hemen sonlandırır. `connections --udp` orada yoktur.
+- Homebrew ve Scoop ile kurulum.
+
 ## 0.1.0
 
 İlk sürüm.

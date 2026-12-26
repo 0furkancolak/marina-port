@@ -4,19 +4,13 @@ use std::sync::atomic::AtomicBool;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use nix::errno::Errno;
-use nix::sys::signal::{self, Signal};
-use nix::unistd::{Pid, getpid};
-
 use crate::error::{Error, Protection};
 use crate::listener::{Endpoint, Owner, distinct_owners};
-use crate::{lsof, process_tree};
+use crate::os::{FIRST_PROCESS, Pid, Refusal, Signal, Target, getpid};
+use crate::{process_tree, sockets};
 
 #[cfg(test)]
 mod tests;
-
-/// `launchd` on macOS, `init` on Linux.
-const FIRST_PROCESS: Pid = Pid::from_raw(1);
 
 const RELEASE_TIMEOUT: Duration = Duration::from_secs(3);
 const RELEASE_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -52,15 +46,29 @@ fn protection(pid: Pid, own_pid: Pid, ancestors: &[Pid]) -> Option<Protection> {
 
 /// The user may have taken minutes to answer, and the PID may belong to another process by now.
 pub fn signal_if_still_owner(endpoint: Endpoint, owner: &Owner, signal: Signal) -> Result<Outcome, Error> {
-    let current_owners = distinct_owners(&lsof::scan(&endpoint.query())?);
+    // Opened before the check, so that the PID cannot change hands after it where that is possible.
+    let target = match Target::open(owner.pid) {
+        Ok(target) => target,
+        Err(refusal) => return explain(refusal, owner),
+    };
+    let current_owners = distinct_owners(&sockets::scan(&endpoint.query())?);
     if !current_owners.contains(owner) {
         return Ok(Outcome::NoLongerOwner);
     }
-    match signal::kill(owner.pid, signal) {
+    match target.send(signal) {
         Ok(()) => Ok(Outcome::Signalled),
-        Err(Errno::ESRCH) => Ok(Outcome::NoLongerOwner),
-        Err(Errno::EPERM) => Err(Error::PermissionDenied(owner.clone())),
-        Err(errno) => Err(Error::SignalFailed { owner: owner.clone(), errno }),
+        Err(refusal) => explain(refusal, owner),
+    }
+}
+
+fn explain(refusal: Refusal, owner: &Owner) -> Result<Outcome, Error> {
+    let owner = owner.clone();
+    match refusal {
+        Refusal::Gone => Ok(Outcome::NoLongerOwner),
+        Refusal::NotPermitted => Err(Error::PermissionDenied(owner)),
+        #[cfg(windows)]
+        Refusal::Critical => Err(Error::ProtectedOwner { owner, reason: Protection::Critical }),
+        Refusal::Failed(reason) => Err(Error::SignalFailed { owner, reason }),
     }
 }
 
@@ -72,7 +80,7 @@ pub fn wait_for_release(
 ) -> Result<Vec<Owner>, Error> {
     let started = Instant::now();
     loop {
-        let owners = distinct_owners(&lsof::scan_unless_stopped(&endpoint.query(), stop)?);
+        let owners = distinct_owners(&sockets::scan_unless_stopped(&endpoint.query(), stop)?);
         if is_released(&owners) || started.elapsed() >= RELEASE_TIMEOUT {
             return Ok(owners);
         }

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::error::Error;
 use crate::listener::{Listener, Protocol, Query};
-use crate::lsof;
+use crate::sockets;
 use crate::table::{Column, Columns};
 
 pub type ScanResult = Result<Vec<Listener>, Error>;
@@ -21,8 +21,8 @@ enum Request {
     Switch(Protocol),
 }
 
-/// Scans on its own thread, so a slow `lsof` never blocks the keyboard.
-/// Dropping it ends the thread together with any `lsof` that is still running.
+/// Scans on its own thread, so a slow scan never blocks the keyboard.
+/// Dropping it ends the thread together with any scan that is still running.
 pub struct Scanner {
     scans: Receiver<Scan>,
     /// Hanging up ends the thread, so this is only `None` while dropping.
@@ -99,9 +99,9 @@ impl Worker {
     }
 
     fn scan(&self) -> ScanResult {
-        let mut listeners = lsof::scan_unless_stopped(&self.query, &self.stop)?;
+        let mut listeners = sockets::scan_unless_stopped(&self.query, &self.stop)?;
         if self.columns.contains(Column::Directory) {
-            lsof::add_directories(&mut listeners, &self.stop)?;
+            sockets::add_directories(&mut listeners, &self.stop)?;
         }
         Ok(listeners)
     }

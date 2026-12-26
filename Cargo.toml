@@ -1,6 +1,6 @@
 [package]
 name = "marina-port"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.88"
 description = "Shows which process holds a TCP or UDP port and closes it on request"
@@ -12,9 +12,24 @@ categories = ["command-line-utilities"]
 publish = false
 
 [dependencies]
-nix = { version = "0.32", default-features = false, features = ["signal"] }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.32", default-features = false, features = ["signal"] }
 signal-hook = { version = "0.3", default-features = false }
 
-[dev-dependencies]
+[target.'cfg(windows)'.dependencies]
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(unix)'.dev-dependencies]
 nix = { version = "0.32", default-features = false, features = ["signal", "term"] }

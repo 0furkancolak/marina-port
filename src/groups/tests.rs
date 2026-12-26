@@ -1,4 +1,4 @@
-use nix::unistd::Pid;
+use crate::os::Pid;
 
 use super::*;
 use crate::listener::Protocol;

@@ -1,4 +1,4 @@
-use nix::unistd::Pid;
+use crate::os::Pid;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::style::Color;
@@ -52,10 +52,10 @@ fn shows_the_listeners() {
 fn failed_scan_keeps_the_old_list_and_shows_the_error() {
     let mut view = new_view(None);
     view.update(Ok(vec![listener(3000)]));
-    view.update(Err(Error::LsofFailed("broken".to_owned())));
+    view.update(Err(Error::Io(std::io::Error::other("broken"))));
     let screen = screen(&mut view, 8);
     assert!(screen.contains("3000"), "{screen}");
-    assert!(screen.contains("lsof failed: broken (list updated"), "{screen}");
+    assert!(screen.contains("broken (list updated"), "{screen}");
 }
 
 #[test]
@@ -106,9 +106,9 @@ fn hidden_rows_are_announced() {
 #[test]
 fn hidden_rows_are_announced_next_to_an_error() {
     let mut view = view_of_twenty();
-    view.update(Err(Error::LsofFailed("broken".to_owned())));
+    view.update(Err(Error::Io(std::io::Error::other("broken"))));
     let screen = screen(&mut view, SHORT_SCREEN);
-    assert!(screen.contains("rows 1-4 of 20, lsof failed: broken"), "{screen}");
+    assert!(screen.contains("rows 1-4 of 20, broken"), "{screen}");
 }
 
 #[test]
@@ -222,11 +222,15 @@ fn closing_needs_a_selected_row() {
     assert_eq!(view.handle_key(KeyCode::Char('y')), Action::None);
 }
 
+fn expected_question(signal: Signal) -> String {
+    format!("{} node (PID 42), port 3000?", os::request(signal))
+}
+
 #[test]
 fn only_y_confirms_the_close() {
     let mut view = view_with_selection();
     let question = screen_after(&mut view, KeyCode::Char('x'));
-    assert!(question.contains("Send SIGTERM to node (PID 42), port 3000?"), "{question}");
+    assert!(question.contains(&expected_question(FIRST_SIGNAL)), "{question}");
     assert_eq!(view.handle_key(KeyCode::Char('y')), Action::Close(listener(3000)));
 
     for key in [KeyCode::Enter, KeyCode::Esc, KeyCode::Char('q'), KeyCode::Char('x'), KeyCode::Down] {
@@ -301,7 +305,7 @@ fn sigkill_is_only_for_the_survivor() {
     view.offer_force_close(listener(3000), &still_held());
     assert_eq!(view.handle_key(KeyCode::Char('y')), Action::None);
     let question = screen_after(&mut view, KeyCode::Char('X'));
-    assert!(question.contains("Send SIGKILL to node (PID 42), port 3000?"), "{question}");
+    assert!(question.contains(&expected_question(STRONGEST_SIGNAL)), "{question}");
     assert_eq!(view.handle_key(KeyCode::Char('y')), Action::ForceClose(listener(3000)));
 
     view.handle_key(KeyCode::Down);

@@ -6,7 +6,7 @@ use crate::service::usual_service;
 #[cfg(test)]
 mod tests;
 
-/// Shown for a user or directory that `lsof` could not tell.
+/// Shown for a user or directory that the system did not tell.
 const UNKNOWN: &str = "-";
 
 /// In the order in which they are shown.

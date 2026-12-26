@@ -2,6 +2,9 @@ use std::process::Command;
 
 use crate::support::{marina_port, stderr, stdout};
 
+/// The `bash` that Windows finds first may belong to its Linux subsystem. The `sh` of Git is a bash.
+const BASH: &str = if cfg!(windows) { "sh" } else { "bash" };
+
 /// What bash offers after `words`, whose last one is still being typed.
 fn completions_in_bash(words: &[&str]) -> Vec<String> {
     let script = r#"
@@ -14,7 +17,7 @@ fn completions_in_bash(words: &[&str]) -> Vec<String> {
         printf '%s\n' "${COMPREPLY[@]}"
     "#;
     let program = env!("CARGO_BIN_EXE_marina-port");
-    let output = Command::new("bash").args(["-c", script, "bash", program]).args(words).output().unwrap();
+    let output = Command::new(BASH).args(["-c", script, "bash", program]).args(words).output().unwrap();
     assert!(output.status.success() && output.stderr.is_empty(), "{}", stderr(&output));
     stdout(&output).split_whitespace().map(str::to_owned).collect()
 }

@@ -1,11 +1,10 @@
 use std::slice;
 use std::sync::atomic::AtomicBool;
 
-use nix::sys::signal::Signal;
-
 use crate::error::Error;
 use crate::kill::signals::{self, Outcome};
 use crate::listener::{Endpoint, Listener};
+use crate::os::{STRONGEST_SIGNAL, Signal};
 
 /// How a close ended, as a message for the user.
 pub type CloseResult = Result<String, Error>;
@@ -23,9 +22,9 @@ pub struct FinishedClose {
 }
 
 impl FinishedClose {
-    /// Only then may the user be offered SIGKILL.
-    pub fn survived_sigterm(&self) -> bool {
-        self.request.signal == Signal::SIGTERM && matches!(self.result, Err(Error::PortStillHeld { .. }))
+    /// Only then may the user be offered something stronger.
+    pub fn survived_first_signal(&self) -> bool {
+        self.request.signal != STRONGEST_SIGNAL && matches!(self.result, Err(Error::PortStillHeld { .. }))
     }
 }
 

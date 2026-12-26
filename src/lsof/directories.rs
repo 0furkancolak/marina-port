@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use nix::unistd::Pid;
+use crate::os::Pid;
 
 use super::fields::{parse_pid, split_line, unescape, unexpected};
 use crate::error::Error;

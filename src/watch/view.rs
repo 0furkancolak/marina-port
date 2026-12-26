@@ -1,6 +1,5 @@
 use std::time::{Duration, Instant};
 
-use nix::sys::signal::Signal;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -14,6 +13,7 @@ use super::rows::Rows;
 use super::scanner::ScanResult;
 use crate::error::Error;
 use crate::listener::{Exposure, Listener, Protocol, Query};
+use crate::os::{self, FIRST_SIGNAL, STRONGEST_SIGNAL, Signal};
 use crate::table::{self, Column, Columns};
 
 #[cfg(test)]
@@ -297,8 +297,8 @@ impl View {
 
     fn bottom_line(&self) -> Line<'static> {
         match &self.mode {
-            Mode::ConfirmClose(listener) => question(Signal::SIGTERM, listener),
-            Mode::ConfirmForceClose(listener) => question(Signal::SIGKILL, listener),
+            Mode::ConfirmClose(listener) => question(FIRST_SIGNAL, listener),
+            Mode::ConfirmForceClose(listener) => question(STRONGEST_SIGNAL, listener),
             Mode::EditFilter => {
                 Line::from(format!("Filter: {}_   Enter: keep   Esc: clear", self.rows.filter()))
             }
@@ -308,6 +308,6 @@ impl View {
 }
 
 fn question(signal: Signal, listener: &Listener) -> Line<'static> {
-    let question = format!("Send {signal} to {}, port {}?", listener.owner, listener.port);
+    let question = format!("{} {}, port {}?", os::request(signal), listener.owner, listener.port);
     Line::from(format!("{question} y: yes, any other key: no")).yellow()
 }

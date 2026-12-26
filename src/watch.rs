@@ -15,14 +15,13 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
-use nix::sys::signal::Signal;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::error::Error;
 use crate::info;
 use crate::listener::{Endpoint, Listener, Query};
+use crate::os::{self, FIRST_SIGNAL, STRONGEST_SIGNAL, Signal};
 use crate::table::Columns;
 use background::Background;
 use closer::{Close, FinishedClose};
@@ -46,7 +45,8 @@ pub fn run(query: Query, columns: Columns, interval: Duration) -> Result<(), Err
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(Error::NotATerminal);
     }
-    let stop = stop_on_signals()?;
+    // Without this a signal would end the program with the terminal still in raw mode.
+    let stop = os::stop_on_signals()?;
     let mut session = Session {
         view: View::new(query.clone(), columns.clone(), interval),
         scanner: Scanner::start(query.clone(), columns, interval, Arc::clone(&stop)),
@@ -57,15 +57,6 @@ pub fn run(query: Query, columns: Columns, interval: Duration) -> Result<(), Err
     let result = ratatui::try_init().and_then(|mut terminal| session.run_until_quit(&mut terminal));
     ratatui::restore();
     Ok(result?)
-}
-
-/// Without this a signal would end the program with the terminal still in raw mode.
-fn stop_on_signals() -> io::Result<Arc<AtomicBool>> {
-    let stop = Arc::new(AtomicBool::new(false));
-    for signal in [SIGHUP, SIGINT, SIGTERM] {
-        signal_hook::flag::register(signal, Arc::clone(&stop))?;
-    }
-    Ok(stop)
 }
 
 /// Reads in a thread of its own, because reading from a closed terminal never returns.
@@ -96,12 +87,16 @@ impl Session {
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
             };
             let Event::Key(key) = event else { continue };
+            if !key.is_press() && !key.is_repeat() {
+                // Windows also tells when a key is let go.
+                continue;
+            }
             let action = if is_ctrl_c(key) { Action::Quit } else { self.view.handle_key(key.code) };
             match action {
                 Action::None => {}
                 Action::Quit => return Ok(()),
-                Action::Close(listener) => self.close(listener, Signal::SIGTERM),
-                Action::ForceClose(listener) => self.close(listener, Signal::SIGKILL),
+                Action::Close(listener) => self.close(listener, FIRST_SIGNAL),
+                Action::ForceClose(listener) => self.close(listener, STRONGEST_SIGNAL),
                 Action::SwitchProtocol(protocol) => self.scanner.switch_to(protocol),
             }
         }
@@ -125,7 +120,7 @@ impl Session {
 
     fn show_finished_close(&mut self, finished: FinishedClose) {
         let is_on_screen = finished.request.endpoint.protocol == self.view.protocol();
-        let may_force = finished.survived_sigterm() && is_on_screen;
+        let may_force = finished.survived_first_signal() && is_on_screen;
         match finished.result {
             Err(error) if may_force => self.view.offer_force_close(finished.request.listener, &error),
             result => self.view.show_close_result(result),

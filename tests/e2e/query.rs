@@ -1,7 +1,9 @@
 //! The options of `list`: `--udp`, `--json`, `--wide` and the exit code of a port query.
 
 use std::net::{TcpListener, UdpSocket};
-use std::process::{Command, Output};
+#[cfg(unix)]
+use std::process::Command;
+use std::process::Output;
 use std::{env, process};
 
 use crate::support::{marina_port, stderr, stdout};
@@ -56,13 +58,29 @@ fn json_of_a_free_port_is_an_empty_array() {
     assert_eq!(stdout(&run(&[&port, "--json"])), "[]\n");
 }
 
+#[cfg(unix)]
+fn own_user() -> String {
+    stdout(&Command::new("id").arg("-un").output().unwrap()).trim().to_owned()
+}
+
+#[cfg(windows)]
+fn own_user() -> String {
+    env::var("USERNAME").unwrap()
+}
+
+fn own_directory() -> String {
+    let directory = env::current_dir().unwrap();
+    // Windows would add a prefix that people do not write.
+    let directory = if cfg!(windows) { directory } else { directory.canonicalize().unwrap() };
+    directory.display().to_string()
+}
+
 #[test]
 fn wide_adds_user_and_directory_but_never_arguments() {
     let socket = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = socket.local_addr().unwrap().port().to_string();
-    let user = Command::new("id").arg("-un").output().unwrap();
-    let user = stdout(&user).trim().to_owned();
-    let directory = env::current_dir().unwrap().canonicalize().unwrap().display().to_string();
+    let user = own_user();
+    let directory = own_directory();
 
     let wide = stdout(&run(&[&port, "--wide"]));
     let columns: Vec<_> = wide.lines().next().unwrap().split_whitespace().collect();
@@ -72,6 +90,7 @@ fn wide_adds_user_and_directory_but_never_arguments() {
 
     let json = stdout(&run(&[&port, "--wide", "--json"]));
     assert!(json.contains(&format!(r#""user":"{user}""#)), "{json}");
+    let directory = directory.replace('\\', r"\\");
     assert!(json.contains(&format!(r#""directory":"{directory}""#)), "{json}");
 
     let executable = env::args().next().unwrap();

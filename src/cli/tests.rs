@@ -1,4 +1,7 @@
+#[cfg(unix)]
 use std::os::unix::ffi::OsStringExt;
+#[cfg(windows)]
+use std::os::windows::ffi::OsStringExt;
 
 use super::*;
 use crate::listener::Exposure;
@@ -144,7 +147,11 @@ fn invalid_arguments_are_rejected() {
 
 #[test]
 fn non_utf8_argument_is_rejected() {
-    let result = parse([OsString::from_vec(vec![0xff])].into_iter());
+    #[cfg(unix)]
+    let argument = OsString::from_vec(vec![0xff]);
+    #[cfg(windows)]
+    let argument = OsString::from_wide(&[0xd800]);
+    let result = parse([argument].into_iter());
     assert!(matches!(result, Err(Error::Usage(_))));
 }
 

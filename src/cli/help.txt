@@ -41,6 +41,9 @@ Options:
   -h, --help      Show this help
   -V, --version   Show the version
 
+Windows has no signals. There kill and x end the process at once, so --force and X
+change nothing.
+
 Keys in watch:
   Up, Down, Page Up, Page Down, Home, End  Move through the list
   x                                        Close the selected process, after a yes

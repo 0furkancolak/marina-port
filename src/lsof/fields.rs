@@ -3,7 +3,7 @@
 //! Every line is a one-letter field name followed by its value. `p` starts a process and `f` starts
 //! one of its open files; the lines that follow describe whichever was started last.
 
-use nix::unistd::Pid;
+use crate::os::Pid;
 
 use crate::error::Error;
 

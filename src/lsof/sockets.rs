@@ -1,11 +1,11 @@
 //! Parses the sockets in the output of `lsof -FpcLfnT`.
 
-use nix::unistd::Pid;
-
 use super::fields::{parse_pid, split_line, unescape, unexpected};
 use crate::connections::{Connection, Peer};
 use crate::error::Error;
 use crate::listener::{Listener, Owner, Protocol};
+use crate::os::Pid;
+use crate::sockets::{put_connections_in_order, put_listeners_in_order};
 use crate::text::printable;
 
 #[cfg(test)]
@@ -36,8 +36,7 @@ pub fn parse_listeners(output: &str, protocol: Protocol) -> Result<Vec<Listener>
     for socket in read_sockets(output)?.iter().filter(|socket| socket.accepts_anyone(protocol)) {
         listeners.extend(socket.to_listener()?);
     }
-    listeners.sort_by(|a, b| (a.port, a.owner.pid, &a.address).cmp(&(b.port, b.owner.pid, &b.address)));
-    listeners.dedup();
+    put_listeners_in_order(&mut listeners);
     Ok(listeners)
 }
 
@@ -47,8 +46,7 @@ pub fn parse_connections(output: &str) -> Result<Vec<Connection>, Error> {
     for socket in read_sockets(output)? {
         connections.extend(socket.to_connection()?);
     }
-    connections.sort_by(|a, b| (&a.local, &a.remote, a.owner.pid).cmp(&(&b.local, &b.remote, b.owner.pid)));
-    connections.dedup();
+    put_connections_in_order(&mut connections);
     Ok(connections)
 }
 

@@ -1,10 +1,9 @@
 //! `connections` and `info`.
 
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::process::parent_id;
 use std::process::{self, Output};
 
-use crate::support::{marina_port, stderr, stdout};
+use crate::support::{ListenerProcess, marina_port, stderr, stdout};
 
 const EXIT_NOTHING_FOUND: i32 = 3;
 
@@ -61,13 +60,25 @@ fn info_describes_the_process() {
         assert!(text.lines().any(|line| line.starts_with(label)), "{label} is missing: {text}");
     }
     assert!(text.contains(&format!("(PID {})", process::id())), "{text}");
-    assert!(text.contains(&format!("(PID {})", parent_id())), "{text}");
     assert!(text.contains("exposed"), "{text}");
     assert!(!text.contains(&std::env::args().next().unwrap()), "the command line leaked: {text}");
 
     let json = stdout(&run(&["info", &port, "--json"]));
-    assert!(json.contains(&format!(r#""parent_pid":{}"#, parent_id())), "{json}");
     assert!(json.contains(r#""uptime_seconds":"#) && json.contains(r#""memory_kib":"#), "{json}");
+}
+
+#[test]
+fn info_names_the_parent_but_no_arguments() {
+    let listener = ListenerProcess::start();
+    let port = listener.port.to_string();
+    let text = stdout(&run(&["info", &port]));
+    let json = stdout(&run(&["info", &port, "--json"]));
+    let parent = text.lines().find(|line| line.starts_with("Parent")).unwrap();
+    assert!(parent.ends_with(&format!("(PID {})", process::id())), "{text}");
+    assert!(json.contains(&format!(r#""parent_pid":{}"#, process::id())), "{json}");
+    for output in [text, json] {
+        assert!(!output.contains("listener_process"), "the arguments leaked: {output}");
+    }
 }
 
 #[test]

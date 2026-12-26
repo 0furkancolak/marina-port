@@ -5,14 +5,13 @@ use std::io::{self, Write};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use nix::unistd::Pid;
-
 use crate::error::Error;
 use crate::json::{self, Object, Value};
 use crate::listener::{Listener, Owner, Protocol};
-use crate::lsof;
+use crate::os::Pid;
 use crate::process_tree::facts::{self, Facts};
 use crate::service::usual_service;
+use crate::sockets;
 use crate::table::or_unknown;
 use crate::text::{describe_duration, describe_memory};
 
@@ -35,14 +34,14 @@ pub fn look_up(
     protocol: Protocol,
     stop: &AtomicBool,
 ) -> Result<Vec<Details>, Error> {
-    lsof::add_directories(&mut listeners, stop)?;
+    sockets::add_directories(&mut listeners, stop)?;
     let facts = facts::all(stop)?;
     Ok(listeners.into_iter().map(|listener| describe(listener, protocol, &facts)).collect())
 }
 
 pub fn look_up_one(listener: Listener, protocol: Protocol, stop: &AtomicBool) -> Result<Details, Error> {
     let mut listeners = [listener];
-    lsof::add_directories(&mut listeners, stop)?;
+    sockets::add_directories(&mut listeners, stop)?;
     let [listener] = listeners;
     Ok(describe(listener, protocol, &facts::all(stop)?))
 }
@@ -51,12 +50,12 @@ pub fn look_up_one(listener: Listener, protocol: Protocol, stop: &AtomicBool) ->
 fn describe(listener: Listener, protocol: Protocol, facts: &HashMap<Pid, Facts>) -> Details {
     let own = facts.get(&listener.owner.pid);
     let parent = own.and_then(|own| {
-        let command = facts.get(&own.parent)?.command.clone();
-        Some(Owner { pid: own.parent, command })
+        let pid = own.parent?;
+        Some(Owner { pid, command: facts.get(&pid)?.command.clone() })
     });
     Details {
         protocol,
-        uptime: own.map(|own| own.uptime),
+        uptime: own.and_then(|own| own.uptime),
         memory_kib: own.map(|own| own.memory_kib),
         parent,
         listener,

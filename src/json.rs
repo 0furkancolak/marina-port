@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-use nix::unistd::Pid;
+use crate::os::Pid;
 
 use crate::listener::{Listener, Protocol};
 use crate::service::usual_service;

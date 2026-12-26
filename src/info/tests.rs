@@ -12,8 +12,8 @@ fn listener() -> Listener {
 
 fn facts(parent: i32, command: &str) -> Facts {
     Facts {
-        parent: Pid::from_raw(parent),
-        uptime: Duration::from_secs(3700),
+        parent: Some(Pid::from_raw(parent)),
+        uptime: Some(Duration::from_secs(3700)),
         memory_kib: 2048,
         command: command.to_owned(),
     }

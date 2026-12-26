@@ -6,15 +6,22 @@ mod connections;
 mod error;
 mod groups;
 mod info;
+#[cfg(windows)]
+mod ip_tables;
 mod json;
 mod kill;
 mod listener;
+#[cfg(unix)]
 mod lsof;
+mod os;
+#[cfg(unix)]
 mod platform;
 mod ports;
+#[cfg(unix)]
 mod process;
 mod process_tree;
 mod service;
+mod sockets;
 mod table;
 mod text;
 mod watch;
@@ -86,9 +93,9 @@ fn list(
     format: Format,
     out: &mut impl Write,
 ) -> Result<ExitCode, Error> {
-    let mut listeners = lsof::scan(query)?;
+    let mut listeners = sockets::scan(query)?;
     if columns.contains(Column::Directory) {
-        lsof::add_directories(&mut listeners, &AtomicBool::new(false))?;
+        sockets::add_directories(&mut listeners, &AtomicBool::new(false))?;
     }
     ignore_closed_reader(match (grouping, format) {
         (Grouping::ByListener, Format::Table) => table::print(out, &listeners, query, columns),
@@ -100,7 +107,7 @@ fn list(
 }
 
 fn list_connections(query: &Query, format: Format, out: &mut impl Write) -> Result<ExitCode, Error> {
-    let connections = lsof::scan_connections(query)?;
+    let connections = sockets::scan_connections(query)?;
     ignore_closed_reader(match format {
         Format::Table => connections::print_table(out, &connections, query.protocol),
         Format::Json => connections::print_json(out, &connections, query.protocol),
@@ -109,7 +116,7 @@ fn list_connections(query: &Query, format: Format, out: &mut impl Write) -> Resu
 }
 
 fn show_info(query: &Query, format: Format, out: &mut impl Write) -> Result<ExitCode, Error> {
-    let details = info::look_up(lsof::scan(query)?, query.protocol, &AtomicBool::new(false))?;
+    let details = info::look_up(sockets::scan(query)?, query.protocol, &AtomicBool::new(false))?;
     ignore_closed_reader(match format {
         Format::Table if details.is_empty() => writeln!(out, "{}", table::empty_message(query)),
         Format::Table => info::print_text(out, &details),

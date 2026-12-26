@@ -2,16 +2,24 @@ use std::env;
 use std::io::{self, BufRead, BufReader, PipeWriter, Read, Write};
 use std::net::{TcpListener, UdpSocket};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 const BEHAVIOUR: &str = "MARINA_PORT_TEST_LISTENER";
+#[cfg(unix)]
 const IGNORES_SIGTERM: &str = "ignores-sigterm";
 const DIES_ON_SIGTERM: &str = "dies-on-sigterm";
 const USES_UDP: &str = "uses-udp";
 const KILLS_ITS_OWN_PORT: &str = "kills-its-own-port";
 const PORT_PREFIX: &str = "listening on ";
 const RELEASED: &str = "released";
+
+/// How a process ends that `marina-port` has closed: by which signal, or on Windows with which code.
+#[cfg(unix)]
+pub const END_BY_CLOSE: Option<i32> = Some(signal_hook::consts::SIGTERM);
+#[cfg(windows)]
+pub const END_BY_CLOSE: Option<i32> = Some(1);
+
+/// The start of the first question.
+pub const QUESTION: &str = if cfg!(windows) { "End without saving:" } else { "Send SIGTERM to" };
 
 /// A process of our own that listens on a free port. These are the only processes the tests signal.
 pub struct ListenerProcess {
@@ -24,6 +32,7 @@ impl ListenerProcess {
         Self::start_with(DIES_ON_SIGTERM)
     }
 
+    #[cfg(unix)]
     pub fn start_ignoring_sigterm() -> Self {
         Self::start_with(IGNORES_SIGTERM)
     }
@@ -55,9 +64,13 @@ impl ListenerProcess {
         self.child.try_wait().unwrap().is_none()
     }
 
-    pub fn wait_for_signal(&mut self) -> Option<i32> {
-        use std::os::unix::process::ExitStatusExt;
-        self.child.wait().unwrap().signal()
+    /// Returns what `END_BY_CLOSE` describes.
+    pub fn wait_for_end(&mut self) -> Option<i32> {
+        let status = self.child.wait().unwrap();
+        #[cfg(unix)]
+        return std::os::unix::process::ExitStatusExt::signal(&status);
+        #[cfg(windows)]
+        return status.code();
     }
 }
 
@@ -89,8 +102,10 @@ fn read_port(child: &mut Child) -> u16 {
 #[ignore = "helper process that the other tests start"]
 fn listener_process() {
     let Ok(behaviour) = env::var(BEHAVIOUR) else { return };
+    #[cfg(unix)]
     if behaviour == IGNORES_SIGTERM {
-        signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::new(AtomicBool::new(false))).unwrap();
+        let is_signalled = std::sync::Arc::default();
+        signal_hook::flag::register(signal_hook::consts::SIGTERM, is_signalled).unwrap();
     }
     if behaviour == USES_UDP {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -106,9 +121,16 @@ fn listener_process() {
 
 /// Makes this process the grandparent of `marina-port`.
 fn kill_own_port_through_a_shell(port: u16) {
-    let script = "\"$0\" kill \"$1\" --force --yes; echo \"exit code $?\"";
     let program = env!("CARGO_BIN_EXE_marina-port");
-    let output = Command::new("sh").args(["-c", script, program, &port.to_string()]).output().unwrap();
+    let port = port.to_string();
+    let output = if cfg!(windows) {
+        let end = ["--force", "--yes", "&", "echo", "exit code !errorlevel!"];
+        Command::new("cmd").args(["/v:on", "/c", program, "kill", &port]).args(end).output()
+    } else {
+        let script = "\"$0\" kill \"$1\" --force --yes; echo \"exit code $?\"";
+        Command::new("sh").args(["-c", script, program, &port]).output()
+    };
+    let output = output.unwrap();
     println!("{}{}", stdout(&output), stderr(&output));
 }
 

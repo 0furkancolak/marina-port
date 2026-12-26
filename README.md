@@ -13,13 +13,22 @@ Portu tutan süreci gösterir ve kapatır.
 
 ## Kurulum
 
-`lsof` ve `ps` gerekir. İkisi de macOS ile birlikte gelir. Linux'ta paket yöneticisinden kurulabilir (`lsof` ve `procps`).
-
-**Paketten:** [Releases](https://github.com/0furkancolak/marina-port/releases) sayfasından sisteminize uygun arşivi indirip açabilir, içindeki `marina-port` dosyasını `/usr/local/bin` gibi `PATH` içindeki bir klasöre kopyalayabilirsiniz. Dosyaların özetleri `SHA256SUMS` içindedir. macOS, Apple onayı olmayan bir paketi engellerse yalnızca bu programa şöyle izin verebilirsiniz:
+**macOS ve Linux**, [Homebrew](https://brew.sh) ile. Mac paketi Apple Silicon ve Intel işlemcide çalışır:
 
 ```sh
-xattr -d com.apple.quarantine marina-port
+brew install 0furkancolak/tap/marina-port
 ```
+
+**Windows**, [Scoop](https://scoop.sh) ile:
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install marina-port
+```
+
+macOS ve Linux'ta `lsof` ve `ps` gerekir. İkisi de macOS ile birlikte gelir. Linux'ta paket yöneticisinden kurulabilir (`lsof` ve `procps`). Windows'ta başka bir program gerekmez.
+
+**Paketten:** [Releases](https://github.com/0furkancolak/marina-port/releases) sayfasından sisteminize uygun arşivi indirip açabilir, içindeki `marina-port` dosyasını `/usr/local/bin` gibi `PATH` içindeki bir klasöre kopyalayabilirsiniz. Dosyaların özetleri `SHA256SUMS` içindedir. Mac paketi imzalıdır ve Apple onayı vardır. Windows paketi imzasızdır, bu yüzden elle indirilen kopya açılırken Windows uyarı gösterir.
 
 **Kaynaktan:** Rust 1.88 veya üstü gerekir.
 
@@ -130,7 +139,20 @@ Yeni açılan port 5 saniye yeşil görünür. Kapanan port listeden hemen çık
 
 Liste ekrana sığmazsa durum satırında hangi satırların göründüğü yazar, örneğin `rows 1-20 of 53`.
 
+## Windows
+
+- **Windows, penceresi olmayan bir programdan kapanmasını isteyemez. `kill` ve `x`, onaydan sonra süreci hemen sonlandırır; süreç hiçbir şeyi kaydedemez.** Soru `End without saving: node (PID 42)? [y/N]` olarak görünür. `--force` ve `X` burada bir şey değiştirmez.
+- Liste doğrudan Windows'tan alınır (`GetExtendedTcpTable`, `GetExtendedUdpTable`). Bütün kullanıcıların portları yönetici yetkisi olmadan görünür. Başka bir kullanıcının sürecini veya bir hizmeti sonlandırmak için yönetici olarak açılmış bir terminal gerekir.
+- Windows'un kendisi (PID 4) ve sistemin onsuz çalışamadığı süreçler reddedilir.
+- Süreç, son taramadan önce açılıp tutulur. PID bu sırada başka bir sürece geçemez.
+- **Olmayanlar:** `connections --udp` (Windows hangi UDP soketinin bağlı olduğunu söylemez, program bunu yazıp kod 1 ile çıkar) ve PowerShell için tamamlama betiği.
+- Okuma yetkiniz olmayan süreçlerin kullanıcısı ve klasörü `-` görünür.
+- Tek bir karşı uca bağlanmış UDP soketleri de listeye girer.
+- Süreci bitmiş ama başka bir sürecin elinde açık kalmış bir portun süreç adı `(ended)` olarak görünür.
+
 ## Nasıl çalışır
+
+Bu bölüm macOS ve Linux'u anlatır, farklar [Windows](#windows) başlığındadır.
 
 1. `lsof -nP -w +c 0 -iTCP -sTCP:LISTEN -FpcLfnT` çalıştırılır. UDP için seçim `-iUDP` olur. `--wide` ayrıca `lsof -a -dcwd` ile klasörleri sorar. İki platformda da aynı komutlar kullanılır. macOS'ta her zaman `/usr/sbin/lsof` ve `/bin/ps` çağrılır, Linux'ta ikisi de `PATH` içinde aranır. `connections` aynı komutun `-sTCP:^LISTEN` halini kullanır. Çalışma süresi, bellek ve üst süreç `ps` ile sorulur, `ps` çıktısından da yalnızca süreç adı alınır.
 2. Bu programlar 5 saniyede bitmezse veya 4 MiB'tan fazla çıktı üretirse kapatılır ve hata verilir.
@@ -146,7 +168,8 @@ Liste ekrana sığmazsa durum satırında hangi satırların göründüğü yaza
 
 ## Sınırlar
 
-- **macOS'ta denenenler:** macOS 27.3, Apple M4 üzerinde kaynaktan derlenip denendi. TCP ve UDP listesi ile bağlantılar `lsof` çıktısıyla karşılaştırıldı. `kill` ve `watch` içindeki kapatma, yalnızca deneme için başlatılan süreçlerle sınandı. Program `sudo` ile, hazır paketten ve Intel işlemcili bir Mac'te denenmedi.
+- **macOS'ta denenenler:** macOS 27.3, Apple M4 üzerinde kaynaktan derlenip denendi. TCP ve UDP listesi ile bağlantılar `lsof` çıktısıyla karşılaştırıldı. `kill` ve `watch` içindeki kapatma, yalnızca deneme için başlatılan süreçlerle sınandı. Program `sudo` ile ve hazır paketten denenmedi. Paketteki Intel sürümü Apple Silicon üzerinde Rosetta ile çalıştırıldı, gerçek bir Intel Mac'te denenmedi.
+- **Windows'ta denenenler:** Testler GitHub'ın Windows Server 2022 makinesinde koşar, programı orada elle kullanan olmadı. Liste, `info`, `kill`, konsolda `watch` ve Ctrl+Break sınandı. `open` ile gerçek bir tarayıcı, `watch` sırasında pencerenin kapatılması, renkler ve başka kullanıcıların süreçleri **denenmedi**.
 - **`open` ile gerçek bir tarayıcı açılması denenmedi.** Testler Linux'ta sahte bir `xdg-open` kullanıyor.
 - **Kabuk tamamlaması:** bash (macOS'taki 3.2 dahil) ve zsh macOS'ta denendi. fish yalnızca Linux'ta denendi. CI yalnızca bash davranışını sınar.
 - macOS süreç adlarını 31 karakterde, `info` içindeki üst süreç adını 16 karakterde keser.
@@ -154,10 +177,10 @@ Liste ekrana sığmazsa durum satırında hangi satırların göründüğü yaza
 - `--notes` port numarasından tahmin eder. Portta gerçekte ne çalıştığını `PROCESS` sütunu gösterir.
 - `free` bir portu ayırmaz. Yazdığı port kullanılmadan önce başkası tarafından alınabilir. Yalnızca TCP için çalışır.
 - `free` ve `wait`, başka bir kullanıcının yalnızca bir ağ adresinde dinlediği portu `sudo` olmadan fark etmeyebilir. UDP için `wait` yalnızca `lsof` sonucuna bakar.
-- Başka kullanıcıların süreçleri `sudo` olmadan görünmeyebilir. Bu durumda port boş gibi görünür. macOS'ta `launchd` ve bazı VPN programlarının portları böyledir.
+- macOS ve Linux'ta başka kullanıcıların süreçleri `sudo` olmadan görünmeyebilir. Bu durumda port boş gibi görünür. macOS'ta `launchd` ve bazı VPN programlarının portları böyledir.
 - Tek bir karşı uca bağlanmış UDP soketleri `list` çıktısına girmez, `connections --udp` ile görünür.
 - UDP'de dinleme durumu yoktur. Porta bağlı ve herkesten paket kabul eden her soket listelenir.
-- Son tarama ile sinyal arasında çok kısa bir aralık kalır. PID bu arada başka bir sürece geçerse bu fark edilmez.
+- macOS ve Linux'ta son tarama ile sinyal arasında çok kısa bir aralık kalır. PID bu arada başka bir sürece geçerse bu fark edilmez.
 - `launchd` veya benzeri bir yönetici süreci yeniden başlatabilir. Port bu yüzden boşalmazsa yeni süreç bildirilir.
 - `watch` içindeki `X`, yalnızca aynı ekranda `x` ile SIGTERM almış son süreç için çalışır.
 - `watch` onaydan hemen sonra kapatılırsa sinyal yine gönderilir, ama sonucu ekranda görünmez.

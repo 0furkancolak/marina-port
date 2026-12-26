@@ -2,20 +2,19 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Child, Stdio};
 
-use nix::sys::signal::Signal;
-
 use crate::support::{
-    ListenerProcess, closed_pipe, marina_port, output_of_killing_an_ancestor, run_with_input, stderr, stdout,
+    END_BY_CLOSE, ListenerProcess, QUESTION, closed_pipe, marina_port, output_of_killing_an_ancestor,
+    run_with_input, stderr, stdout,
 };
 
 #[test]
-fn confirmed_kill_sends_sigterm_and_frees_the_port() {
+fn confirmed_kill_ends_the_process_and_frees_the_port() {
     let mut listener = ListenerProcess::start();
     let port = listener.port.to_string();
     // The helper stays a zombie until it is waited for, but its socket closes right away.
     let output = run_with_input(&mut marina_port(&["kill", &port]), "y\n");
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert_eq!(listener.wait_for_end(), END_BY_CLOSE);
 
     let text = stdout(&output);
     assert!(text.contains(&format!("(PID {})? [y/N]", listener.pid())), "{text}");
@@ -28,7 +27,7 @@ fn yes_flag_skips_the_question() {
     let output = run_with_input(&mut marina_port(&["kill", &listener.port.to_string(), "--yes"]), "");
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(!stdout(&output).contains("[y/N]"));
-    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert_eq!(listener.wait_for_end(), END_BY_CLOSE);
 }
 
 #[test]
@@ -55,6 +54,7 @@ fn closed_output_before_the_signal_is_a_failure() {
     assert!(listener.is_running());
 }
 
+#[cfg(unix)]
 #[test]
 fn process_that_ignores_sigterm_is_reported() {
     let mut listener = ListenerProcess::start_ignoring_sigterm();
@@ -77,19 +77,21 @@ fn udp_port_can_be_freed() {
     let mut listener = ListenerProcess::start_with_udp();
     let output = marina_port(&["kill", &listener.port.to_string(), "--udp", "--yes"]).output().unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert_eq!(listener.wait_for_end(), END_BY_CLOSE);
 }
 
+#[cfg(unix)]
 #[test]
 fn force_asks_again_before_sigkill() {
     let mut listener = ListenerProcess::start_ignoring_sigterm();
     let output = run_with_input(&mut marina_port(&["kill", &listener.port.to_string(), "--force"]), "y\ny\n");
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGKILL as i32));
+    assert_eq!(listener.wait_for_end(), Some(signal_hook::consts::SIGKILL));
     let text = stdout(&output);
     assert!(text.contains("Send SIGTERM to") && text.contains("Send SIGKILL to"), "{text}");
 }
 
+#[cfg(unix)]
 #[test]
 fn force_without_the_second_yes_spares_the_process() {
     for input in ["y\nn\n", "y\n"] {
@@ -102,21 +104,22 @@ fn force_without_the_second_yes_spares_the_process() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn force_and_yes_together_ask_nothing() {
     let mut listener = ListenerProcess::start_ignoring_sigterm();
     let output = marina_port(&["kill", &listener.port.to_string(), "--force", "--yes"]).output().unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(!stdout(&output).contains("[y/N]"), "{}", stdout(&output));
-    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGKILL as i32));
+    assert_eq!(listener.wait_for_end(), Some(signal_hook::consts::SIGKILL));
 }
 
 #[test]
-fn force_does_not_use_sigkill_when_sigterm_is_enough() {
+fn force_asks_nothing_more_when_the_first_way_is_enough() {
     let mut listener = ListenerProcess::start();
     let output = marina_port(&["kill", &listener.port.to_string(), "--force", "--yes"]).output().unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(listener.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert_eq!(listener.wait_for_end(), END_BY_CLOSE);
 }
 
 #[test]
@@ -135,9 +138,9 @@ fn several_ports_are_asked_about_one_by_one() {
     let output = run_with_input(&mut marina_port(&["kill", &ports]), "n\ny\n");
     assert_eq!(output.status.code(), Some(1));
     let text = stdout(&output);
-    assert_eq!(text.matches("Send SIGTERM to").count(), 2, "{text}");
+    assert_eq!(text.matches(QUESTION).count(), 2, "{text}");
     assert!(stderr(&output).contains(&format!("not closed: {}", spared.port)), "{}", stderr(&output));
-    assert_eq!(closed.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert_eq!(closed.wait_for_end(), END_BY_CLOSE);
     assert!(spared.is_running());
 }
 

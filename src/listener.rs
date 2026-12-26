@@ -1,7 +1,7 @@
 use std::fmt;
 use std::net::IpAddr;
 
-use nix::unistd::Pid;
+use crate::os::Pid;
 
 use crate::ports::Ports;
 
@@ -99,7 +99,7 @@ pub struct Listener {
     pub address: String,
     pub owner: Owner,
     pub user: Option<String>,
-    /// Looked up separately, see `lsof::add_directories`.
+    /// Looked up separately, see `sockets::add_directories`.
     pub directory: Option<String>,
 }
 
