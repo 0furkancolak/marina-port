@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 use nix::errno::Errno;
-use nix::sys::signal::{self, Signal};
+use nix::sys::signal;
 use nix::unistd::Pid;
 
-use crate::support::{ListenerProcess, marina_port, stderr};
+use crate::support::{END_BY_CLOSE, ListenerProcess, marina_port, stderr};
 use crate::watch::WatchSession;
 
 struct FakeProgram {
@@ -108,8 +108,8 @@ fn closed_output_after_the_first_signal_does_not_spare_the_rest() {
     fs::write(lsof.directory.join("closed"), "").unwrap();
 
     assert!(child.wait().unwrap().success());
-    assert_eq!(first.wait_for_signal(), Some(Signal::SIGTERM as i32));
-    assert_eq!(second.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert_eq!(first.wait_for_end(), END_BY_CLOSE);
+    assert_eq!(second.wait_for_end(), END_BY_CLOSE);
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn process_that_took_over_the_port_never_gets_sigkill() {
     assert_eq!(output.status.code(), Some(1));
     let expected = format!("port 4000 is still held by node (PID {})", successor.pid());
     assert!(stderr(&output).contains(&expected), "{}", stderr(&output));
-    assert_eq!(asked.wait_for_signal(), Some(Signal::SIGTERM as i32));
+    assert_eq!(asked.wait_for_end(), END_BY_CLOSE);
     assert!(successor.is_running());
 }
 
