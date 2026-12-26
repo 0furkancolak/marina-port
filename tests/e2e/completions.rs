@@ -5,7 +5,8 @@ use crate::support::{marina_port, stderr, stdout};
 /// What bash offers after `words`, whose last one is still being typed.
 fn completions_in_bash(words: &[&str]) -> Vec<String> {
     let script = r#"
-        source <("$1" completions bash) || exit
+        # The bash 3.2 of macOS cannot read `source <(...)`.
+        eval "$("$1" completions bash)" || exit
         shift
         COMP_WORDS=("$@")
         COMP_CWORD=$(($# - 1))
