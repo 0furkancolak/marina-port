@@ -26,6 +26,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install marina-port
 ```
 
+Kurulum dosyaları [son sürümün sayfasında](https://github.com/0furkancolak/marina-port/releases/latest): Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`. Windows dosyası imzasız olduğu için ilk açılışta uyarı çıkar.
+
 macOS ve Linux'ta `lsof` ve `ps` gerekir. İkisi de macOS ile birlikte gelir. Linux'ta paket yöneticisinden kurulabilir (`lsof` ve `procps`). Windows'ta başka bir program gerekmez.
 
 **Paketten:** [Releases](https://github.com/0furkancolak/marina-port/releases) sayfasından sisteminize uygun arşivi indirip açabilir, içindeki `marina-port` dosyasını `/usr/local/bin` gibi `PATH` içindeki bir klasöre kopyalayabilirsiniz. Dosyaların özetleri `SHA256SUMS` içindedir. Mac paketi imzalıdır ve Apple onayı vardır. Windows paketi imzasızdır, bu yüzden elle indirilen kopya açılırken Windows uyarı gösterir.
@@ -189,4 +191,4 @@ Bu bölüm macOS ve Linux'u anlatır, farklar [Windows](#windows) başlığında
 
 ## Lisans
 
-[MIT](LICENSE). Kullanılan kütüphanelerin lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Sürüm notları [CHANGELOG.md](CHANGELOG.md) dosyasındadır.
+[Apache-2.0](LICENSE). Kullanılan kütüphanelerin lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Sürüm notları [CHANGELOG.md](CHANGELOG.md) dosyasındadır.

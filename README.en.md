@@ -30,6 +30,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install marina-port
 ```
 
+Installers are on [the page of the latest release](https://github.com/0furkancolak/marina-port/releases/latest): `-setup.exe` for Windows, `.deb` for Debian and Ubuntu. The Windows file is not signed, so Windows warns when it is opened.
+
 On macOS and Linux you need `lsof` and `ps`. macOS includes both. On Linux they are in the packages `lsof` and `procps`. Windows needs nothing else.
 
 From a package: download the archive for your system from [Releases](https://github.com/0furkancolak/marina-port/releases), unpack it and copy `marina-port` to a folder in your `PATH`, such as `/usr/local/bin`. `SHA256SUMS` holds the checksums. The Mac package is signed and approved by Apple. The Windows package is not signed, so Windows warns when a copy downloaded by hand is opened.
@@ -82,4 +84,4 @@ The [Turkish README](README.md) has the complete list.
 
 ## License
 
-[MIT](LICENSE). The licenses of the libraries it uses are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+[Apache-2.0](LICENSE). The licenses of the libraries it uses are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
