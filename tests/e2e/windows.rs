@@ -39,6 +39,25 @@ fn windows_itself_is_never_ended() {
     assert!(!stdout(&output).contains("[y/N]"), "{}", stdout(&output));
 }
 
+#[test]
+fn port_of_an_ended_process_is_shown_but_nobody_is_ended_for_it() {
+    let mut listener = ListenerProcess::start_leaving_its_port();
+    let started = Instant::now();
+    while listener.is_running() {
+        assert!(started.elapsed() < TIMEOUT, "the first owner did not end");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let port = listener.port.to_string();
+    let info = stdout(&marina_port(&["info", &port]).output().unwrap());
+    assert!(info.contains(&format!("(ended) (PID {})", listener.pid())), "{info}");
+    assert!(info.lines().any(|line| line.split_whitespace().eq(["Parent", "-"])), "{info}");
+
+    let output = marina_port(&["kill", &port, "--yes"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("it has ended"), "{}", stderr(&output));
+    assert!(marina_port(&[&port]).output().unwrap().status.success(), "the port is gone");
+}
+
 /// The console is shared by all tests, so one test does everything with the live screen.
 #[test]
 fn live_screen_works_in_a_console() {

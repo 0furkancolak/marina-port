@@ -79,6 +79,8 @@ pub enum Protection {
     FirstProcess,
     ThisProgram,
     Ancestor,
+    /// Another process keeps its socket open.
+    Ended,
     #[cfg(windows)]
     Critical,
 }
@@ -89,6 +91,7 @@ impl fmt::Display for Protection {
             Protection::FirstProcess => FIRST_PROCESS_NAME,
             Protection::ThisProgram => "which is this program",
             Protection::Ancestor => "because this program runs under it",
+            Protection::Ended => "it has ended and an unknown process keeps the port open",
             #[cfg(windows)]
             Protection::Critical => "because Windows would stop together with it",
         })

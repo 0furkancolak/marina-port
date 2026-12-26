@@ -3,11 +3,12 @@ use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
 use windows_sys::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, GetLastError, WAIT_OBJECT_0, WIN32_ERROR,
+    ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, GetLastError, WAIT_OBJECT_0, WIN32_ERROR,
 };
 use windows_sys::Win32::System::Threading::{
-    IsProcessCritical, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION,
-    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    GetProcessTimes, IsProcessCritical, OpenProcess, PROCESS_ACCESS_RIGHTS,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess,
+    WaitForSingleObject,
 };
 
 use super::Refusal;
@@ -31,6 +32,10 @@ pub const STRONGEST_SIGNAL: Signal = Signal::Terminate;
 pub const HINT_FOR_MORE_RIGHTS: &str = "a terminal with administrator rights";
 /// Windows tells everyone about every port.
 pub const HIDDEN_LISTENERS: &str = "";
+
+/// A time as Windows counts it, in steps of 100 nanoseconds since 1601.
+pub type SystemTicks = i64;
+pub const TICKS_PER_MILLISECOND: SystemTicks = 10_000;
 
 /// The same as `taskkill /f` uses.
 const EXIT_CODE_OF_ENDED: u32 = 1;
@@ -129,6 +134,18 @@ fn open_process(pid: Pid, rights: PROCESS_ACCESS_RIGHTS) -> Result<OwnedHandle, 
         let handle = OpenProcess(rights, 0, pid.to_system());
         if handle.is_null() { Err(last_error()) } else { Ok(OwnedHandle::from_raw_handle(handle)) }
     }
+}
+
+/// `None` if this program may not look.
+pub fn start_of(pid: Pid) -> Option<SystemTicks> {
+    let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+    let mut created = FILETIME::default();
+    let mut unused = [FILETIME::default(); 3];
+    let [ended, in_kernel, in_program] = &mut unused;
+    // SAFETY: the handle is open and all four times outlive the call.
+    let result =
+        unsafe { GetProcessTimes(process.as_raw_handle(), &mut created, ended, in_kernel, in_program) };
+    (result != 0).then(|| i64::from(created.dwHighDateTime) << u32::BITS | i64::from(created.dwLowDateTime))
 }
 
 fn refusal(code: WIN32_ERROR) -> Refusal {

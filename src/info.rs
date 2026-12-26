@@ -48,7 +48,7 @@ pub fn look_up_one(listener: Listener, protocol: Protocol, stop: &AtomicBool) ->
 
 /// A process that ended in the meantime has no facts any more.
 fn describe(listener: Listener, protocol: Protocol, facts: &HashMap<Pid, Facts>) -> Details {
-    let own = facts.get(&listener.owner.pid);
+    let own = facts.get(&listener.owner.pid).filter(|_| !listener.owner.has_ended());
     let parent = own.and_then(|own| {
         let pid = own.parent?;
         Some(Owner { pid, command: facts.get(&pid)?.command.clone() })

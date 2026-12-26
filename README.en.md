@@ -67,6 +67,7 @@ marina-port open 3000                # open it in the browser
 - The list comes from Windows itself (`GetExtendedTcpTable`, `GetExtendedUdpTable`) and shows the ports of all users without administrator rights. Ending a process of another user or a service needs a terminal with administrator rights.
 - Windows itself (PID 4) and processes that the system cannot run without are refused.
 - Missing: `connections --udp`, because Windows does not tell which UDP sockets are connected, and completions for PowerShell. User and directory stay `-` for processes that you may not read.
+- If a process has ended while another one keeps its socket open, the list shows `(ended)` and `kill` refuses, because its PID may belong to an unrelated process by now. After the system clock was set back, a running process may look like that, too.
 - UDP sockets that are connected to a single peer appear in the list as well.
 
 ## Limits

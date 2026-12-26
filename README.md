@@ -148,7 +148,7 @@ Liste ekrana sığmazsa durum satırında hangi satırların göründüğü yaza
 - **Olmayanlar:** `connections --udp` (Windows hangi UDP soketinin bağlı olduğunu söylemez, program bunu yazıp kod 1 ile çıkar) ve PowerShell için tamamlama betiği.
 - Okuma yetkiniz olmayan süreçlerin kullanıcısı ve klasörü `-` görünür.
 - Tek bir karşı uca bağlanmış UDP soketleri de listeye girer.
-- Süreci bitmiş ama başka bir sürecin elinde açık kalmış bir portun süreç adı `(ended)` olarak görünür.
+- Süreci bitmiş ama başka bir sürecin elinde açık kalmış bir portun süreç adı `(ended)` olarak görünür. PID bu arada başka bir sürece geçmişse o süreç gösterilmez, `kill` böyle bir portu reddeder. Süreç başladıktan sonra sistem saati geri alınmışsa süreç yanlışlıkla `(ended)` görünebilir.
 
 ## Nasıl çalışır
 

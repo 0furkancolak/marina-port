@@ -1,6 +1,6 @@
 //! Asks Windows for its tables of sockets, which name the process behind each one.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -8,15 +8,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_NOT_SUPPORTED, NO_ERROR};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
-    GetExtendedTcpTable, GetExtendedUdpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCPROW_OWNER_PID,
-    MIB_UDP6ROW_OWNER_PID, MIB_UDPROW_OWNER_PID, TCP_TABLE_OWNER_PID_ALL, UDP_TABLE_OWNER_PID,
+    GetExtendedTcpTable, GetExtendedUdpTable, MIB_TCP6ROW_OWNER_MODULE, MIB_TCPROW_OWNER_MODULE,
+    MIB_UDP6ROW_OWNER_MODULE, MIB_UDPROW_OWNER_MODULE, TCP_TABLE_OWNER_MODULE_ALL, UDP_TABLE_OWNER_MODULE,
 };
 use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
 
 use crate::connections::{Connection, Peer};
 use crate::error::Error;
-use crate::listener::{Listener, Owner, Protocol, distinct_owners};
-use crate::os::{self, Pid};
+use crate::listener::{ENDED_PROCESS, Listener, Owner, Protocol, distinct_owners};
+use crate::os::{self, Pid, SystemTicks};
 use crate::process_tree::windows as processes;
 use crate::sockets::{put_connections_in_order, put_listeners_in_order};
 
@@ -42,16 +42,25 @@ const LISTEN: u32 = 2;
 
 /// Windows gives the sockets that belong to no process any more to this one.
 const IDLE_PROCESS: Pid = Pid::from_raw(0);
-/// A socket outlives its process if another process has inherited it.
-const ENDED_PROCESS: &str = "(ended)";
+/// The times of processes and sockets may come from clocks of different precision.
+const CLOCK_TOLERANCE: SystemTicks = 20 * os::TICKS_PER_MILLISECOND;
 
 /// New sockets may appear between the question for the size and the one for the table.
 const MAX_ATTEMPTS: usize = 10;
 const SPARE_BYTES: u32 = 4096;
 
+/// The process that has a PID now.
+struct Holder {
+    name: String,
+    /// `None` if this program may not look.
+    started: Option<SystemTicks>,
+}
+
 /// One row of any of the four tables.
 struct Socket {
+    /// The process that opened it. It may have ended since, and another one may have this PID now.
     pid: Pid,
+    opened: SystemTicks,
     local: (IpAddr, u16),
     /// Only TCP has these two.
     remote: Option<(IpAddr, u16)>,
@@ -62,14 +71,18 @@ pub fn listeners(protocol: Protocol, stop: &AtomicBool) -> Result<Vec<Listener>,
     check_stop(stop)?;
     let is_open = |socket: &Socket| socket.state.is_none_or(|state| state == LISTEN) && socket.local.1 != 0;
     let sockets: Vec<_> = sockets_of(protocol)?.into_iter().filter(is_open).collect();
-    let names = names_of(&sockets);
+    let holders = holders_of(&sockets);
     let mut users = HashMap::new();
-    let to_listener = |socket: Socket| Listener {
-        port: socket.local.1,
-        address: describe(socket.local.0),
-        user: users.entry(socket.pid).or_insert_with(|| os::user_of(socket.pid)).clone(),
-        owner: owner(&socket, &names),
-        directory: None,
+    let to_listener = |socket: Socket| {
+        let owner = owner(&socket, holders.get(&socket.pid));
+        let user = users.entry(socket.pid).or_insert_with(|| os::user_of(socket.pid));
+        Listener {
+            port: socket.local.1,
+            address: describe(socket.local.0),
+            user: user.clone().filter(|_| !owner.has_ended()),
+            owner,
+            directory: None,
+        }
     };
     let mut listeners = sockets.into_iter().map(to_listener).collect();
     put_listeners_in_order(&mut listeners);
@@ -82,11 +95,12 @@ pub fn connections(protocol: Protocol) -> Result<Vec<Connection>, Error> {
     }
     let is_connection = |socket: &Socket| socket.state != Some(LISTEN) && socket.pid != IDLE_PROCESS;
     let sockets: Vec<_> = sockets_of(protocol)?.into_iter().filter(is_connection).collect();
-    let names = names_of(&sockets);
+    let holders = holders_of(&sockets);
     let to_connection = |socket: &Socket| {
         let remote = peer(socket.remote?)?;
         let state = socket.state.map(state_name);
-        Some(Connection { local: peer(socket.local)?, remote, state, owner: owner(socket, &names) })
+        let owner = owner(socket, holders.get(&socket.pid));
+        Some(Connection { local: peer(socket.local)?, remote, state, owner })
     };
     let mut connections = sockets.iter().filter_map(to_connection).collect();
     put_connections_in_order(&mut connections);
@@ -98,7 +112,7 @@ pub fn add_directories(listeners: &mut [Listener], stop: &AtomicBool) -> Result<
     check_stop(stop)?;
     let pids: Vec<_> = distinct_owners(listeners).iter().map(|owner| owner.pid).collect();
     let directories = processes::directories(&pids);
-    for listener in listeners {
+    for listener in listeners.iter_mut().filter(|listener| !listener.owner.has_ended()) {
         listener.directory = directories.get(&listener.owner.pid).cloned();
     }
     Ok(())
@@ -108,14 +122,23 @@ fn check_stop(stop: &AtomicBool) -> Result<(), Error> {
     if stop.load(Ordering::Relaxed) { Err(Error::Interrupted) } else { Ok(()) }
 }
 
-fn names_of(sockets: &[Socket]) -> HashMap<Pid, String> {
-    let pids: HashSet<_> = sockets.iter().map(|socket| socket.pid).collect();
-    processes::names(&pids.into_iter().collect::<Vec<_>>())
+fn holders_of(sockets: &[Socket]) -> HashMap<Pid, Holder> {
+    let pids: Vec<_> = sockets.iter().map(|socket| socket.pid).collect();
+    let to_holder = |(pid, name)| (pid, Holder { name, started: os::start_of(pid) });
+    processes::names(&pids).into_iter().map(to_holder).collect()
 }
 
-fn owner(socket: &Socket, names: &HashMap<Pid, String>) -> Owner {
-    let command = names.get(&socket.pid).map_or(ENDED_PROCESS, String::as_str).to_owned();
+/// A socket outlives its process if another process has inherited it. Windows may then give the PID
+/// to a new process, which has nothing to do with the socket.
+fn owner(socket: &Socket, holder: Option<&Holder>) -> Owner {
+    let command = holder.filter(|holder| may_have_opened(holder, socket));
+    let command = command.map_or(ENDED_PROCESS, |holder| &holder.name).to_owned();
     Owner { pid: socket.pid, command }
+}
+
+/// A socket without a time counts as older than every process, so that no wrong process is ended.
+fn may_have_opened(holder: &Holder, socket: &Socket) -> bool {
+    holder.started.is_none_or(|started| started <= socket.opened.saturating_add(CLOCK_TOLERANCE))
 }
 
 /// An end without a port is not connected.
@@ -146,21 +169,21 @@ fn sockets_of(protocol: Protocol) -> Result<Vec<Socket>, Error> {
             Protocol::Tcp => {
                 let read = |family| {
                     move |table, size: &mut u32| {
-                        GetExtendedTcpTable(table, size, 0, family, TCP_TABLE_OWNER_PID_ALL, 0)
+                        GetExtendedTcpTable(table, size, 0, family, TCP_TABLE_OWNER_MODULE_ALL, 0)
                     }
                 };
-                let mut sockets = read_table(read(ipv4), |row: &MIB_TCPROW_OWNER_PID| tcp_socket(row))?;
-                sockets.extend(read_table(read(ipv6), |row: &MIB_TCP6ROW_OWNER_PID| tcp6_socket(row))?);
+                let mut sockets = read_table(read(ipv4), |row: &MIB_TCPROW_OWNER_MODULE| tcp_socket(row))?;
+                sockets.extend(read_table(read(ipv6), |row: &MIB_TCP6ROW_OWNER_MODULE| tcp6_socket(row))?);
                 sockets
             }
             Protocol::Udp => {
                 let read = |family| {
                     move |table, size: &mut u32| {
-                        GetExtendedUdpTable(table, size, 0, family, UDP_TABLE_OWNER_PID, 0)
+                        GetExtendedUdpTable(table, size, 0, family, UDP_TABLE_OWNER_MODULE, 0)
                     }
                 };
-                let mut sockets = read_table(read(ipv4), |row: &MIB_UDPROW_OWNER_PID| udp_socket(row))?;
-                sockets.extend(read_table(read(ipv6), |row: &MIB_UDP6ROW_OWNER_PID| udp6_socket(row))?);
+                let mut sockets = read_table(read(ipv4), |row: &MIB_UDPROW_OWNER_MODULE| udp_socket(row))?;
+                sockets.extend(read_table(read(ipv6), |row: &MIB_UDP6ROW_OWNER_MODULE| udp6_socket(row))?);
                 sockets
             }
         })
@@ -175,15 +198,15 @@ unsafe fn read_table<Row>(
     ask: impl Fn(*mut c_void, &mut u32) -> u32,
     to_socket: impl Fn(&Row) -> Socket,
 ) -> Result<Vec<Socket>, Error> {
-    // All rows consist of 32-bit numbers and bytes, so this aligns them.
-    let mut table: Vec<u32> = Vec::new();
+    // The largest numbers in the rows have 64 bits, so this aligns them.
+    let mut table: Vec<u64> = Vec::new();
     let mut size = 0;
     for _ in 0..MAX_ATTEMPTS {
         match ask(table.as_mut_ptr().cast(), &mut size) {
             NO_ERROR => return Ok(unsafe { rows(&table) }.iter().map(to_socket).collect()),
             ERROR_INSUFFICIENT_BUFFER => {
                 size = size.saturating_add(SPARE_BYTES);
-                table = vec![0; (size as usize).div_ceil(size_of::<u32>())];
+                table = vec![0; (size as usize).div_ceil(size_of::<u64>())];
             }
             // A machine without IPv6.
             ERROR_NOT_SUPPORTED => return Ok(Vec::new()),
@@ -194,40 +217,57 @@ unsafe fn read_table<Row>(
 }
 
 /// # Safety
-/// The first number of the table is the number of `Row`s that follow it.
-unsafe fn rows<Row>(table: &[u32]) -> &[Row] {
-    const { assert!(align_of::<Row>() <= align_of::<u32>()) };
-    let Some((&count, content)) = table.split_first() else { return &[] };
+/// The first 32 bits of the table are the number of `Row`s that follow it.
+unsafe fn rows<Row>(table: &[u64]) -> &[Row] {
+    // The alignment of the rows leaves a gap of 32 bits after the number.
+    const { assert!(align_of::<Row>() == align_of::<u64>()) };
+    let Some((start, content)) = table.split_first() else { return &[] };
+    let [first, second, third, fourth, ..] = start.to_ne_bytes();
+    let count = u32::from_ne_bytes([first, second, third, fourth]);
     let room = size_of_val(content) / size_of::<Row>();
     unsafe { std::slice::from_raw_parts(content.as_ptr().cast(), room.min(count as usize)) }
 }
 
-fn tcp_socket(row: &MIB_TCPROW_OWNER_PID) -> Socket {
+fn tcp_socket(row: &MIB_TCPROW_OWNER_MODULE) -> Socket {
     Socket {
         pid: Pid::from_system(row.dwOwningPid),
+        opened: row.liCreateTimestamp,
         local: (ipv4(row.dwLocalAddr), port(row.dwLocalPort)),
         remote: Some((ipv4(row.dwRemoteAddr), port(row.dwRemotePort))),
         state: Some(row.dwState),
     }
 }
 
-fn tcp6_socket(row: &MIB_TCP6ROW_OWNER_PID) -> Socket {
+fn tcp6_socket(row: &MIB_TCP6ROW_OWNER_MODULE) -> Socket {
     Socket {
         pid: Pid::from_system(row.dwOwningPid),
+        opened: row.liCreateTimestamp,
         local: (ipv6(row.ucLocalAddr), port(row.dwLocalPort)),
         remote: Some((ipv6(row.ucRemoteAddr), port(row.dwRemotePort))),
         state: Some(row.dwState),
     }
 }
 
-fn udp_socket(row: &MIB_UDPROW_OWNER_PID) -> Socket {
+fn udp_socket(row: &MIB_UDPROW_OWNER_MODULE) -> Socket {
     let local = (ipv4(row.dwLocalAddr), port(row.dwLocalPort));
-    Socket { pid: Pid::from_system(row.dwOwningPid), local, remote: None, state: None }
+    Socket {
+        pid: Pid::from_system(row.dwOwningPid),
+        opened: row.liCreateTimestamp,
+        local,
+        remote: None,
+        state: None,
+    }
 }
 
-fn udp6_socket(row: &MIB_UDP6ROW_OWNER_PID) -> Socket {
+fn udp6_socket(row: &MIB_UDP6ROW_OWNER_MODULE) -> Socket {
     let local = (ipv6(row.ucLocalAddr), port(row.dwLocalPort));
-    Socket { pid: Pid::from_system(row.dwOwningPid), local, remote: None, state: None }
+    Socket {
+        pid: Pid::from_system(row.dwOwningPid),
+        opened: row.liCreateTimestamp,
+        local,
+        remote: None,
+        state: None,
+    }
 }
 
 /// The bytes are in the order of the network, whatever the type says.

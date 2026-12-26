@@ -79,11 +79,22 @@ impl fmt::Display for Endpoint {
     }
 }
 
+/// Stands for the name of a process that has ended while another one keeps its socket open. Only
+/// Windows still tells the PID of such a process.
+pub const ENDED_PROCESS: &str = "(ended)";
+
 /// The process behind a listening socket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owner {
     pub pid: Pid,
     pub command: String,
+}
+
+impl Owner {
+    /// Then the PID may belong to a process that has nothing to do with the socket.
+    pub fn has_ended(&self) -> bool {
+        cfg!(windows) && self.command == ENDED_PROCESS
+    }
 }
 
 impl fmt::Display for Owner {

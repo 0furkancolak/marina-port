@@ -15,9 +15,36 @@ fn addresses_look_like_those_of_lsof() {
 
 #[test]
 fn rows_never_reach_past_the_table() {
-    assert!(unsafe { rows::<u32>(&[]) }.is_empty());
-    assert_eq!(unsafe { rows::<u32>(&[2, 10, 20, 30]) }, [10, 20]);
-    assert_eq!(unsafe { rows::<u32>(&[9, 10, 20]) }, [10, 20]);
+    assert!(unsafe { rows::<u64>(&[]) }.is_empty());
+    assert_eq!(unsafe { rows::<u64>(&[2, 10, 20, 30]) }, [10, 20]);
+    assert_eq!(unsafe { rows::<u64>(&[9, 10, 20]) }, [10, 20]);
+    // The gap after the number may hold anything.
+    const GAP: u64 = 7 << 32;
+    assert_eq!(unsafe { rows::<u64>(&[GAP | 1, 10, 20]) }, [10]);
+}
+
+const SOCKET_OPENED: SystemTicks = 1_000_000_000;
+
+fn command_of_owner(opened: SystemTicks, started: Option<SystemTicks>) -> String {
+    let local = (IpAddr::V4(Ipv4Addr::LOCALHOST), 3000);
+    let socket = Socket { pid: Pid::from_raw(42), opened, local, remote: None, state: None };
+    owner(&socket, Some(&Holder { name: "node".to_owned(), started })).command
+}
+
+#[test]
+fn process_younger_than_the_socket_is_not_its_owner() {
+    let long_after = SOCKET_OPENED + 1_000 * os::TICKS_PER_MILLISECOND;
+    assert_eq!(command_of_owner(SOCKET_OPENED, Some(long_after)), ENDED_PROCESS);
+    // Windows did not tell when the socket was opened.
+    assert_eq!(command_of_owner(0, Some(SOCKET_OPENED)), ENDED_PROCESS);
+}
+
+#[test]
+fn older_process_owns_the_socket() {
+    let just_after = SOCKET_OPENED + os::TICKS_PER_MILLISECOND;
+    for started in [Some(1), Some(SOCKET_OPENED), Some(just_after), None] {
+        assert_eq!(command_of_owner(SOCKET_OPENED, started), "node", "{started:?}");
+    }
 }
 
 #[test]
@@ -34,14 +61,14 @@ fn growing_table_is_asked_for_again() {
         NO_ERROR
     };
     // SAFETY: the table says that it has no rows.
-    let sockets = unsafe { read_table(ask, |row: &MIB_UDPROW_OWNER_PID| udp_socket(row)) };
+    let sockets = unsafe { read_table(ask, |row: &MIB_UDPROW_OWNER_MODULE| udp_socket(row)) };
     assert!(sockets.unwrap().is_empty());
     let endless = |_: *mut c_void, size: &mut u32| {
         *size += 1;
         ERROR_INSUFFICIENT_BUFFER
     };
     // SAFETY: the table is never filled.
-    assert!(unsafe { read_table(endless, |row: &MIB_UDPROW_OWNER_PID| udp_socket(row)) }.is_err());
+    assert!(unsafe { read_table(endless, |row: &MIB_UDPROW_OWNER_MODULE| udp_socket(row)) }.is_err());
 }
 
 #[test]

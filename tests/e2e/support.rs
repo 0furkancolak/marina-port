@@ -9,6 +9,10 @@ const IGNORES_SIGTERM: &str = "ignores-sigterm";
 const DIES_ON_SIGTERM: &str = "dies-on-sigterm";
 const USES_UDP: &str = "uses-udp";
 const KILLS_ITS_OWN_PORT: &str = "kills-its-own-port";
+#[cfg(windows)]
+const LEAVES_ITS_PORT: &str = "leaves-its-port";
+#[cfg(windows)]
+const KEEPS_WHAT_IT_INHERITED: &str = "keeps-what-it-inherited";
 const PORT_PREFIX: &str = "listening on ";
 const RELEASED: &str = "released";
 
@@ -35,6 +39,12 @@ impl ListenerProcess {
     #[cfg(unix)]
     pub fn start_ignoring_sigterm() -> Self {
         Self::start_with(IGNORES_SIGTERM)
+    }
+
+    /// Ends right away, while a process that it started keeps the port open until this is dropped.
+    #[cfg(windows)]
+    pub fn start_leaving_its_port() -> Self {
+        Self::start_with(LEAVES_ITS_PORT)
     }
 
     pub fn start_with_udp() -> Self {
@@ -107,6 +117,12 @@ fn listener_process() {
         let is_signalled = std::sync::Arc::default();
         signal_hook::flag::register(signal_hook::consts::SIGTERM, is_signalled).unwrap();
     }
+    #[cfg(windows)]
+    if behaviour == KEEPS_WHAT_IT_INHERITED {
+        // Ends together with the test, which holds the other end.
+        io::stdin().read_to_end(&mut Vec::new()).unwrap();
+        return;
+    }
     if behaviour == USES_UDP {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         return report_port_and_wait(socket.local_addr().unwrap().port(), socket);
@@ -116,7 +132,25 @@ fn listener_process() {
     if behaviour == KILLS_ITS_OWN_PORT {
         return kill_own_port_through_a_shell(port);
     }
+    #[cfg(windows)]
+    if behaviour == LEAVES_ITS_PORT {
+        return leave_to_another_process(port, &listener);
+    }
     report_port_and_wait(port, listener);
+}
+
+#[cfg(windows)]
+#[allow(clippy::zombie_processes, reason = "it is meant to live on")]
+fn leave_to_another_process(port: u16, listener: &TcpListener) {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
+
+    let socket = listener.as_raw_socket() as usize as HANDLE;
+    // SAFETY: the socket is open.
+    let result = unsafe { SetHandleInformation(socket, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
+    assert_ne!(result, 0, "{}", io::Error::last_os_error());
+    helper_command(KEEPS_WHAT_IT_INHERITED).stdout(Stdio::null()).spawn().unwrap();
+    println!("{PORT_PREFIX}{port}");
 }
 
 /// Makes this process the grandparent of `marina-port`.

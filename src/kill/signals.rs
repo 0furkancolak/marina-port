@@ -25,7 +25,12 @@ pub enum Outcome {
 pub fn check_allowed(owners: &[Owner]) -> Result<(), Error> {
     let ancestors = process_tree::own_ancestors()?;
     for owner in owners {
-        if let Some(reason) = protection(owner.pid, getpid(), &ancestors) {
+        let reason = if owner.has_ended() {
+            Some(Protection::Ended)
+        } else {
+            protection(owner.pid, getpid(), &ancestors)
+        };
+        if let Some(reason) = reason {
             return Err(Error::ProtectedOwner { owner: owner.clone(), reason });
         }
     }

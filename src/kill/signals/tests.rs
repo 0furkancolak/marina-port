@@ -1,5 +1,13 @@
 use super::*;
 
+#[cfg(windows)]
+#[test]
+fn ended_process_is_refused_whoever_has_its_pid_now() {
+    let owner = Owner { pid: Pid::from_raw(424_242), command: crate::listener::ENDED_PROCESS.to_owned() };
+    let refusal = check_allowed(&[owner]);
+    assert!(matches!(refusal, Err(Error::ProtectedOwner { reason: Protection::Ended, .. })));
+}
+
 #[test]
 fn system_own_and_parent_processes_are_protected() {
     let own_pid = Pid::from_raw(50);
