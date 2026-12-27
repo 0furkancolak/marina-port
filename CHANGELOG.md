@@ -17,5 +17,3 @@
 - `kill`: bir veya birden çok portu tutan süreçleri onayla kapatma, `--force` ile ikinci onaydan sonra SIGKILL.
 - `info`, `connections`, `free`, `wait` ve `open` komutları.
 - bash, zsh ve fish için tamamlama betikleri.
-
-macOS 27.3, Apple M4 üzerinde denendi. Denenmeyenler README'de "Sınırlar" başlığındadır.

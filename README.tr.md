@@ -93,14 +93,13 @@ Port 44723 is free.
 - macOS ve Linux'ta başka kullanıcıların süreçleri `sudo` olmadan görünmeyebilir, portları da boş gibi görünür.
 - `--exposed` yalnızca adrese bakar. Güvenlik duvarı portu yine de kapatıyor olabilir.
 - macOS ve Linux'ta son denetim ile sinyal arasında çok kısa bir aralık kalır.
-- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, orada elle kullanan olmadı. `connections --udp` ve PowerShell tamamlaması orada yoktur.
-- macOS'ta Apple M4 ve macOS 27.3 ile denendi. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı. `sudo` ile çalıştırma ve `open` ile gerçek bir tarayıcı açma denenmedi.
+- Windows'ta `connections --udp` ve PowerShell tamamlaması yoktur.
 
 [Listenin tamamı](docs/usage.tr.md#sınırlar) ayrıntılı başvurudadır.
 
 ## Belgeler
 
-- [Ayrıntılı başvuru](docs/usage.tr.md): bütün seçenekler ve tuşlar, nasıl çalıştığı, nasıl denendiği, sınırların tamamı
+- [Ayrıntılı başvuru](docs/usage.tr.md): bütün seçenekler ve tuşlar, nasıl çalıştığı, sınırların tamamı
 - [Değişiklikler](CHANGELOG.md)
 - `marina-port --help` seçenekleri terminalde gösterir (İngilizce)
 

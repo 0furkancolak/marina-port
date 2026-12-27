@@ -93,14 +93,13 @@ A list or a range works too, such as `marina-port 80,443,3000-3010`. On the `wat
 - On macOS and Linux, processes of other users may be invisible without `sudo`, and their ports then look free.
 - `--exposed` looks only at the address. A firewall may still block the port.
 - On macOS and Linux a very short gap remains between the last check and the signal.
-- On Windows the tests run on a Windows Server 2022 machine of GitHub, and nobody has used it there by hand. `connections --udp` and completions for PowerShell are missing there.
-- On macOS it was tried on an Apple M4 with macOS 27.3. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac. Running it with `sudo` is untried, and so is opening a real browser with `open`.
+- On Windows, `connections --udp` and completions for PowerShell are missing.
 
 The [full list](docs/usage.md#limits) is in the reference.
 
 ## Documentation
 
-- [Full reference](docs/usage.md): every option and key, how it works, how it was checked, all limits
+- [Full reference](docs/usage.md): every option and key, how it works, all limits
 - [Changelog](CHANGELOG.md)
 - `marina-port --help` shows the options in the terminal
 

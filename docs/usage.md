@@ -135,10 +135,6 @@ If several processes hold the port, `kill` shows all of them in the question, an
 
 ## Limits
 
-- **Tried on macOS:** built from source and tried on macOS 27.3, Apple M4. The TCP and UDP lists and the connections were compared with the output of `lsof`. `kill` and closing from `watch` were tried only with processes started for that purpose. The program is untried with `sudo` and from the ready-made package. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac.
-- **Tried on Windows:** the tests run on a Windows Server 2022 machine of GitHub, and nobody has used the program there by hand. The list, `info`, `kill`, `watch` in the console and Ctrl+Break were tested. A real browser with `open`, closing the window during `watch`, colours and processes of other users are **untried**.
-- **Opening a real browser with `open` is untried.** The tests use a stand-in for `xdg-open` on Linux.
-- **Shell completion:** bash (including the 3.2 of macOS) and zsh were tried on macOS. fish was tried only on Linux. CI tests only the behaviour of bash.
 - macOS cuts process names after 31 characters, and the name of the parent process in `info` after 16.
 - `--exposed` looks only at the listening address. A firewall may still block the port.
 - `--notes` guesses from the port number. The column `PROCESS` shows what really runs there.
@@ -152,4 +148,3 @@ If several processes hold the port, `kill` shows all of them in the question, an
 - `X` in `watch` works only for the last process that received SIGTERM through `x` on the same screen.
 - If `watch` is closed right after the confirmation, the signal is still sent, but its result is not shown.
 - If a signal from outside interrupts `list` or `kill`, an `lsof` that hangs at that moment can stay behind. `watch` also closes its `lsof` process when it quits.
-- The tests that try errors of `lsof` with a stand-in run only on Linux.

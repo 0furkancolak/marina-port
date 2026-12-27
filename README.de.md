@@ -93,14 +93,13 @@ Auch eine Liste oder ein Bereich ist möglich, etwa `marina-port 80,443,3000-301
 - Unter macOS und Linux bleiben Prozesse anderer Benutzer ohne `sudo` möglicherweise unsichtbar, ihre Ports wirken dann frei.
 - `--exposed` betrachtet nur die Adresse. Eine Firewall kann den Port trotzdem sperren.
 - Unter macOS und Linux bleibt zwischen der letzten Prüfung und dem Signal eine sehr kurze Lücke.
-- Unter Windows laufen die Tests auf einem Windows Server 2022 von GitHub, von Hand hat es dort noch niemand benutzt. `connections --udp` und Vervollständigung für PowerShell fehlen dort.
-- Unter macOS wurde es auf einem Apple M4 mit macOS 27.3 getestet. Der Intel-Teil des Mac-Pakets wurde nur mit Rosetta gestartet, nie auf einem echten Intel-Mac benutzt. Der Aufruf mit `sudo` ist ungetestet, ebenso das Öffnen eines echten Browsers mit `open`.
+- Unter Windows fehlen `connections --udp` und die Vervollständigung für PowerShell.
 
 Die [vollständige Liste](docs/usage.md#limits) steht in der englischen Referenz.
 
 ## Dokumentation
 
-- [Vollständige Referenz](docs/usage.md) (auf Englisch): alle Optionen und Tasten, Funktionsweise, Tests und sämtliche Grenzen
+- [Vollständige Referenz](docs/usage.md) (auf Englisch): alle Optionen und Tasten, Funktionsweise und sämtliche Grenzen
 - [Änderungen](CHANGELOG.md)
 - `marina-port --help` zeigt die Optionen im Terminal (auf Englisch)
 

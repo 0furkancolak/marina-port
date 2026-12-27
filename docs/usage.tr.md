@@ -135,10 +135,6 @@ Bu bölüm macOS ve Linux'u anlatır, farklar [Windows](#windows) başlığında
 
 ## Sınırlar
 
-- **macOS'ta denenenler:** macOS 27.3, Apple M4 üzerinde kaynaktan derlenip denendi. TCP ve UDP listesi ile bağlantılar `lsof` çıktısıyla karşılaştırıldı. `kill` ve `watch` içindeki kapatma, yalnızca deneme için başlatılan süreçlerle sınandı. Program `sudo` ile ve hazır paketten denenmedi. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
-- **Windows'ta denenenler:** Testler GitHub'ın Windows Server 2022 makinesinde koşar, programı orada elle kullanan olmadı. Liste, `info`, `kill`, konsolda `watch` ve Ctrl+Break sınandı. `open` ile gerçek bir tarayıcı, `watch` sırasında pencerenin kapatılması, renkler ve başka kullanıcıların süreçleri **denenmedi**.
-- **`open` ile gerçek bir tarayıcı açılması denenmedi.** Testler Linux'ta sahte bir `xdg-open` kullanıyor.
-- **Kabuk tamamlaması:** bash (macOS'taki 3.2 dahil) ve zsh macOS'ta denendi. fish yalnızca Linux'ta denendi. CI yalnızca bash davranışını sınar.
 - macOS süreç adlarını 31 karakterde, `info` içindeki üst süreç adını 16 karakterde keser.
 - `--exposed` yalnızca dinlenen adrese bakar. Güvenlik duvarı portu yine de kapatıyor olabilir.
 - `--notes` port numarasından tahmin eder. Portta gerçekte ne çalıştığını `PROCESS` sütunu gösterir.
@@ -152,4 +148,3 @@ Bu bölüm macOS ve Linux'u anlatır, farklar [Windows](#windows) başlığında
 - `watch` içindeki `X`, yalnızca aynı ekranda `x` ile SIGTERM almış son süreç için çalışır.
 - `watch` onaydan hemen sonra kapatılırsa sinyal yine gönderilir, ama sonucu ekranda görünmez.
 - `list` veya `kill` dışarıdan bir sinyalle kesilirse, o an takılmış bir `lsof` geride kalabilir. `watch` çıkarken `lsof` sürecini de kapatır.
-- `lsof` hatalarını sahte bir `lsof` ile deneyen testler yalnızca Linux'ta çalışır.
